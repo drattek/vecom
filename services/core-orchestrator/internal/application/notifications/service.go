@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"core-orchestrator/internal/domain"
@@ -102,6 +103,10 @@ type Service struct {
 
 	connections      connectionLister
 	connectionChecks map[string]ConnectionCheck
+	// demos: resúmenes de demostración pendientes, por usuario.
+	demoMu sync.Mutex
+	demos  map[int64]pendingDemo
+
 	// connectionStates solo lo usa Monitor.
 	connectionStates map[int64]*connectionState
 }
@@ -230,6 +235,14 @@ func (s *Service) UpdateSettings(ctx context.Context, input UpdateSettingsInput)
 
 	if update.IsEnabled && update.BotTokenEncrypted == "" {
 		return nil, ErrTokenRequired
+	}
+
+	// Antes de guardar: el programador revisa cada minuto y no debe ver la hora
+	// nueva con su horario pasado todavía pendiente.
+	if summaryTime.Format("15:04") != shortTime(current.DailySummaryTime) {
+		if err := s.skipPastSummarySlot(ctx, summaryTime.Format("15:04:05"), current.Timezone); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := s.settings.Update(ctx, update); err != nil {

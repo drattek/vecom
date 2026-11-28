@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -115,7 +116,8 @@ func stockSummaryNotice(products []*pausedProduct) notice {
 }
 
 // sendStockPauseSummary informa, una sola vez, de las pausas ocurridas desde el
-// resumen anterior que sigan vigentes.
+// resumen anterior que sigan vigentes. Si las hay pero nadie puede recibirlas,
+// quedan para el siguiente.
 func (s *Service) sendStockPauseSummary(ctx context.Context) (jobWindow, error) {
 	to := s.now()
 	from := to.Add(-summaryFirstWindow)
@@ -136,13 +138,32 @@ func (s *Service) sendStockPauseSummary(ctx context.Context) (jobWindow, error) 
 		return jobWindow{}, err
 	}
 	products := groupPausedProducts(listings)
+	period := fmt.Sprintf("periodo %s → %s", from.Format(time.RFC3339), to.Format(time.RFC3339))
 	if len(products) == 0 {
+		log.Printf("notifications: resumen de pausas: %s: sin pausas nuevas que informar", period)
 		return window, nil
 	}
 
 	n := stockSummaryNotice(products)
+	recipients := 0
 	err = s.inUnit(ctx, func(tx unit) error {
+		users, err := s.audience(ctx, tx, n)
+		if err != nil {
+			return err
+		}
+		recipients = len(users)
 		return s.enqueue(ctx, tx, fmt.Sprintf("stock_summary:%d", to.Unix()), n)
 	})
-	return window, err
+	if err != nil {
+		return jobWindow{}, err
+	}
+
+	if recipients == 0 {
+		// Nadie puede recibirlo: el periodo no avanza, para que el siguiente
+		// resumen lo vuelva a revisar (hasta summaryMaxWindow).
+		log.Printf("notifications: resumen de pausas: %s: %d producto(s) sin destinatarios; el periodo no avanza", period, len(products))
+		return jobWindow{from: &from, to: &from}, nil
+	}
+	log.Printf("notifications: resumen de pausas: %s: %d producto(s) para %d destinatario(s)", period, len(products), recipients)
+	return window, nil
 }

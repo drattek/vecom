@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { getServerErrorMessage } from "@/lib/api"
 import { useNotificationSettings, useSaveNotificationSettings } from "@/lib/notifications"
+import { SummaryDemoSection } from "@/pages/settings/SummaryDemoSection"
 import type { NotificationSettings } from "@/lib/schemas/notifications"
 
 export function NotificationSettingsPage() {
@@ -24,6 +25,7 @@ export function NotificationSettingsPage() {
                 </p>
             ) : null}
             {data ? <SettingsForm settings={data} /> : null}
+            {data?.isEnabled ? <SummaryDemoSection /> : null}
         </section>
     )
 }

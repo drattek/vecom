@@ -131,6 +131,27 @@ por un evento `pause` con el mensaje `MarketplaceOutOfStockPauseMessage`. En
 las vistas de publicaciones y el dashboard siguen apareciendo como las demás
 pausas sin motivo.
 
+### Ajustes del resumen diario (2026-11-28)
+
+Salieron de la primera prueba real: la ejecución inicial corrió antes de que
+nadie activara el aviso y consumió el periodo con pausas.
+
+- Si hay productos pero nadie puede recibirlos, el periodo no avanza (la corrida
+  queda con `window_to = window_from`). El siguiente los vuelve a revisar, hasta
+  72 horas y solo si siguen pausados.
+- Cambiar la hora no ejecuta el horario ya pasado de la hora nueva: se marca
+  como hecho, sin periodo, antes de guardar. La recuperación tras tener el
+  servicio apagado no cambia.
+- Cada corrida registra en el log el periodo, los productos y los
+  destinatarios. Sin pausas no se envía mensaje.
+- **Demo** (Configuración → Notificaciones; `GET` y `POST
+  /api/notification-settings/summary-demo`, solo `admin`): se elige el usuario
+  y una hora de hoy, y se envía solo a esa persona un resumen de las últimas 72
+  horas. Solo aparecen quienes cumplen los requisitos del real. La ejecuta el
+  mismo programador, usa la misma consulta y cola, y se registra como
+  `stock_summary_demo:<usuario>` sin periodo. La solicitud vive en memoria; una
+  nueva del mismo usuario reemplaza la anterior.
+
 ### Estado leído de MercadoLibre
 
 - Leer el estado no es enviar: se guarda con `ApplyMarketplaceState`, que no

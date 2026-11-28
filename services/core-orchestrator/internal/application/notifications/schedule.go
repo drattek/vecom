@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -80,6 +81,28 @@ func (s *Service) runSlot(ctx context.Context, jobCode string, slot time.Time, r
 	return s.jobs.Complete(saveCtx, jobCode, slot, s.now(), window.from, window.to)
 }
 
+// skipPastSummarySlot da por hecho el horario ya pasado que corresponde a una
+// hora recién elegida, para que cambiarla no dispare un resumen en el momento.
+// Se registra sin periodo: no mueve lo que revisará el siguiente.
+func (s *Service) skipPastSummarySlot(ctx context.Context, dailySummaryTime, timezone string) error {
+	location, err := time.LoadLocation(timezone)
+	if err != nil {
+		return fmt.Errorf("loading timezone %q: %w", timezone, err)
+	}
+	times, err := summaryTimes(dailySummaryTime)
+	if err != nil {
+		return err
+	}
+	slot := latestSlot(s.now(), location, times).In(time.Local)
+
+	claimed, err := s.jobs.Claim(ctx, jobStockPauseSummary, slot, s.now(), jobLock)
+	if err != nil || !claimed {
+		return err
+	}
+	log.Printf("notifications: resumen de pausas: cambió la hora; se omite el horario pasado %s", slot.Format(time.RFC3339))
+	return s.jobs.Complete(ctx, jobStockPauseSummary, slot, s.now(), nil, nil)
+}
+
 // dueSlot es el horario más reciente que ya pasó, en la zona configurada. times
 // se calcula con la configuración vigente.
 func (s *Service) dueSlot(ctx context.Context, times func(dailySummaryTime string) ([]clockTime, error)) (time.Time, error) {
@@ -142,11 +165,13 @@ func (s *Service) runScheduled(ctx context.Context, name string, task func(conte
 // hora configurada. Bloquea hasta que ctx se cancela.
 func (s *Service) ScheduleStockSummary(ctx context.Context) {
 	s.runScheduled(ctx, jobStockPauseSummary, func(ctx context.Context) error {
+		demoErr := s.runDueDemos(ctx)
 		slot, err := s.dueSlot(ctx, summaryTimes)
 		if err != nil {
-			return err
+			return errors.Join(demoErr, err)
 		}
-		return s.runSlot(ctx, jobStockPauseSummary, slot, summaryRetryDelay, s.sendStockPauseSummary)
+		return errors.Join(demoErr,
+			s.runSlot(ctx, jobStockPauseSummary, slot, summaryRetryDelay, s.sendStockPauseSummary))
 	})
 }
 

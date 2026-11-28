@@ -4,6 +4,8 @@ import { apiClient } from "@/lib/api"
 import {
     myNotificationsSchema,
     notificationSettingsSchema,
+    summaryDemoOptionsSchema,
+    summaryDemoSchema,
     telegramLinkRequestSchema,
     type MyNotifications,
 } from "@/lib/schemas/notifications"
@@ -92,6 +94,33 @@ export function useSendTelegramTest() {
         },
         // El envío puede descubrir que el bot está bloqueado.
         onSettled: () => queryClient.invalidateQueries({ queryKey: MINE_KEY }),
+    })
+}
+
+const DEMO_KEY = ["notifications", "summary-demo"]
+
+/** Destinatarios posibles y demos pendientes del resumen diario (solo admin). */
+export function useSummaryDemoOptions() {
+    return useQuery({
+        queryKey: DEMO_KEY,
+        retry: false,
+        // Mientras haya una pendiente se consulta seguido, para ver cuándo sale.
+        refetchInterval: (query) => (query.state.data?.pending.length ? 15_000 : false),
+        queryFn: async () => {
+            const response = await apiClient.get("/api/notification-settings/summary-demo")
+            return summaryDemoOptionsSchema.parse(response.data)
+        },
+    })
+}
+
+export function useScheduleSummaryDemo() {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: async (input: { userId: number; time: string }) => {
+            const response = await apiClient.post("/api/notification-settings/summary-demo", input)
+            return summaryDemoSchema.parse(response.data)
+        },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: DEMO_KEY }),
     })
 }
 

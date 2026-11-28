@@ -40,6 +40,18 @@ export const telegramLinkRequestSchema = z.object({
     expiresAt: z.string(),
 })
 
+export const summaryDemoSchema = z.object({
+    userId: z.number(),
+    username: z.string(),
+    scheduledFor: z.string(),
+})
+
+export const summaryDemoOptionsSchema = z.object({
+    timezone: z.string(),
+    users: z.array(z.object({ id: z.number(), username: z.string(), telegramUsername: z.string() })),
+    pending: z.array(summaryDemoSchema),
+})
+
 export type NotificationSettings = z.infer<typeof notificationSettingsSchema>
 export type MyNotifications = z.infer<typeof myNotificationsSchema>
 export type NotificationPreference = MyNotifications["preferences"][number]

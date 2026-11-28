@@ -131,6 +131,8 @@ func NewRouter(
 		// solo para admin; /api/me/... actúa sobre el usuario de la sesión.
 		protected.Get("/api/notification-settings", notificationHandler.GetSettings)
 		protected.Put("/api/notification-settings", notificationHandler.UpdateSettings)
+		protected.Get("/api/notification-settings/summary-demo", notificationHandler.GetSummaryDemo)
+		protected.Post("/api/notification-settings/summary-demo", notificationHandler.ScheduleSummaryDemo)
 		protected.Get("/api/me/notifications", notificationHandler.GetMine)
 		protected.Patch("/api/me/notifications", notificationHandler.SetEnabled)
 		protected.Put("/api/me/notifications/preferences", notificationHandler.SavePreferences)
