@@ -13,6 +13,9 @@ type NotificationRecipientDTO struct {
 	UserID int64
 	Role   string
 	RoleID *int64
+	// SubscribedAt es la última vez que cambió su preferencia: desde cuándo
+	// tiene activado el aviso.
+	SubscribedAt time.Time
 }
 
 // Tipos de lote masivo.
@@ -85,7 +88,7 @@ func NewNotificationQueryRepository(db Querier) *NotificationQueryRepository {
 // notificaciones encendidas y ese aviso activado. onlyUserID > 0 limita a uno.
 func (r *NotificationQueryRepository) Recipients(ctx context.Context, notificationType, botUsername string, onlyUserID int64) ([]NotificationRecipientDTO, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT u.id, u.role, u.role_id
+		SELECT u.id, u.role, u.role_id, p.updated_at
 		FROM ecom_notification_preferences p
 		JOIN ecom_api_user u ON u.id = p.user_id AND u.is_active = 1
 		JOIN ecom_user_telegram_links l ON l.user_id = u.id AND l.deleted_at IS NULL
@@ -105,7 +108,7 @@ func (r *NotificationQueryRepository) Recipients(ctx context.Context, notificati
 			recipient NotificationRecipientDTO
 			roleID    sql.NullInt64
 		)
-		if err := rows.Scan(&recipient.UserID, &recipient.Role, &roleID); err != nil {
+		if err := rows.Scan(&recipient.UserID, &recipient.Role, &roleID, &recipient.SubscribedAt); err != nil {
 			return nil, fmt.Errorf("reading recipient: %w", err)
 		}
 		if roleID.Valid {

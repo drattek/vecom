@@ -90,6 +90,7 @@ type Service struct {
 	inUnit        unitRunner
 	erpState      erpStateStore
 	batches       batchSource
+	sales         saleSource
 	listingStates listingStateSource
 	stockPauses   stockPauseSource
 	jobs          jobStore
@@ -132,6 +133,7 @@ func NewService(
 		inUnit:        newSQLUnitRunner(db),
 		erpState:      mysqlInfra.NewErpSyncStateRepository(db),
 		batches:       mysqlInfra.NewNotificationQueryRepository(db),
+		sales:         mysqlInfra.NewNotificationQueryRepository(db),
 		listingStates: mysqlInfra.NewNotificationQueryRepository(db),
 		stockPauses:   mysqlInfra.NewNotificationQueryRepository(db),
 		jobs:          mysqlInfra.NewScheduledJobRunRepository(db),

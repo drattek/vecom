@@ -12,6 +12,7 @@ const (
 	TypeStockPauseSummary   = "stock_pause_summary"
 	TypeMeliListingClosed   = "meli_listing_closed"
 	TypeBulkProcessFinished = "bulk_process_finished"
+	TypeNewSale             = "new_sale"
 )
 
 // Cuándo se envía cada aviso.
@@ -20,6 +21,7 @@ const (
 	DeliveryAfterBatch   = "after_batch"
 	DeliveryDailySummary = "daily_summary"
 	DeliveryAfterCheck   = "after_check"
+	DeliveryAfterSync    = "after_sync"
 )
 
 // Definition describe un tipo de aviso y quién puede recibirlo.
@@ -71,6 +73,12 @@ var catalog = []Definition{
 		Label:       "Terminó mi importación o actualización masiva",
 		Description: "Solo de los procesos que tú inicies.",
 		Permissions: []string{"products_import.view", "products_bulk_update.view"},
+	},
+	{
+		Type: TypeNewSale, Group: "Ventas", Delivery: DeliveryAfterSync, Active: true,
+		Label:       "Venta nueva",
+		Description: "Un mensaje por cada venta, sin datos del cliente, cuando la sincronización la registra.",
+		Permissions: []string{"sales.view"},
 	},
 }
 

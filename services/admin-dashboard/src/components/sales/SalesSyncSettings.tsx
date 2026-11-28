@@ -1,7 +1,7 @@
 import { getServerErrorMessage } from "@/lib/api"
 import { useSaveSalesSyncSettings } from "@/lib/sales"
 
-const INTERVAL_OPTIONS = [60, 120, 240, 360, 720, 1440]
+const INTERVAL_OPTIONS = [15, 30, 60, 120, 240, 360, 720, 1440]
 
 function intervalLabel(minutes: number): string {
     return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`

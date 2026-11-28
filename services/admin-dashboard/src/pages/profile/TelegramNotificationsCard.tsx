@@ -19,6 +19,7 @@ const DELIVERY_LABELS: Record<string, string> = {
     after_batch: "Al terminar la tanda",
     daily_summary: "Resumen diario",
     after_check: "0:00 y 12:00",
+    after_sync: "Al sincronizar",
 }
 
 type Notice = { tone: "ok" | "error"; text: string }

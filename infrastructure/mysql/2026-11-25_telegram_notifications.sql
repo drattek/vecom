@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS ecom_user_telegram_links (
 --   'stock_pause_summary'    resumen diario de pausas por falta de stock
 --   'meli_listing_closed'    cierres definitivos de MercadoLibre
 --   'bulk_process_finished'  fin de importación o actualización masiva propia
+--   'new_sale'               venta nueva registrada por la sincronización
 CREATE TABLE IF NOT EXISTS ecom_notification_preferences (
     id                 BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id            BIGINT UNSIGNED NOT NULL,

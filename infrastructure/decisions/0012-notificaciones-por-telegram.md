@@ -161,6 +161,24 @@ bytes y se guarda texto de terceros. El DDL inicial no lo indicaba y heredó el
 `2026-11-28_notifications_utf8mb4.sql`; toda tabla nueva con texto libre debe
 declarar su juego de caracteres.
 
+### Ventas nuevas (2026-11-28)
+
+Tipo `new_sale` (permiso `sales.view`): un mensaje por venta, sin datos del
+cliente.
+
+- El monitor lee `ecom_sales` cada minuto, sin enganchar la sincronización
+  (ADR 0010); vale para las corridas automáticas y para «Sincronizar ahora».
+- «Nueva» es la que se guardó en las últimas 2 horas, se hizo en las últimas 72
+  y es posterior a la primera sincronización de su conexión
+  (`ecom_sale_sync_state.created_at`): la carga inicial del historial no se
+  avisa.
+- `dedupe_key = sale:<id>`: no se repite al actualizarse la venta.
+- Las que ya llegan canceladas no se avisan; tampoco se avisan cambios
+  posteriores.
+- Quien activa el aviso no recibe ventas registradas antes.
+- El aviso llega cuando la sincronización registra la venta, así que depende de
+  su intervalo (se agregan 15 y 30 minutos en Ventas).
+
 ### Estado leído de MercadoLibre
 
 - Leer el estado no es enviar: se guarda con `ApplyMarketplaceState`, que no

@@ -32,6 +32,8 @@ type notice struct {
 	attachment       []byte
 	// onlyUserID > 0 lo limita a ese usuario.
 	onlyUserID int64
+	// since, si no es cero, excluye a quien activó el aviso después.
+	since time.Time
 }
 
 type incidentSpec struct {
@@ -160,6 +162,9 @@ func (s *Service) audience(ctx context.Context, tx unit, n notice) ([]int64, err
 	// aviso (ADR 0012).
 	users := make([]int64, 0, len(candidates))
 	for _, candidate := range candidates {
+		if !n.since.IsZero() && candidate.SubscribedAt.After(n.since) {
+			continue
+		}
 		user := &domain.AuthUser{ID: candidate.UserID, Role: candidate.Role, RoleID: candidate.RoleID}
 		if !user.IsAdmin() {
 			if user.Permissions, err = tx.Permissions(ctx, candidate.UserID, candidate.RoleID); err != nil {
