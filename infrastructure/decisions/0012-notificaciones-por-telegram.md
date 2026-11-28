@@ -152,6 +152,15 @@ nadie activara el aviso y consumió el periodo con pausas.
   `stock_summary_demo:<usuario>` sin periodo. La solicitud vive en memoria; una
   nueva del mismo usuario reemplaza la anterior.
 
+### Juego de caracteres (2026-11-28)
+
+Las tablas de notificaciones deben ser `utf8mb4`: los avisos llevan emojis de 4
+bytes y se guarda texto de terceros. El DDL inicial no lo indicaba y heredó el
+`utf8mb3` de la base, así que ningún aviso con esos caracteres se podía encolar
+(el mensaje de prueba sí salía porque no se guarda). Se corrige con
+`2026-11-28_notifications_utf8mb4.sql`; toda tabla nueva con texto libre debe
+declarar su juego de caracteres.
+
 ### Estado leído de MercadoLibre
 
 - Leer el estado no es enviar: se guarda con `ApplyMarketplaceState`, que no

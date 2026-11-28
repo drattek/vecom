@@ -10,6 +10,10 @@
 -- loc=Local). created_by / updated_by son NULL cuando escribe un proceso
 -- automático.
 --
+-- Todas las tablas son utf8mb4: los avisos llevan emojis y se guarda texto de
+-- terceros. Si ya se ejecutó la versión anterior, usar
+-- 2026-11-28_notifications_utf8mb4.sql (IF NOT EXISTS no las modifica).
+--
 -- No agrega permisos: la configuración del bot es solo para admin (ADR 0009) y
 -- cada usuario administra únicamente su propio vínculo y sus preferencias.
 
@@ -46,7 +50,7 @@ CREATE TABLE IF NOT EXISTS ecom_notification_settings (
     UNIQUE KEY uq_notification_settings_singleton (singleton_key),
     CONSTRAINT fk_notif_settings_created_by FOREIGN KEY (created_by) REFERENCES ecom_api_user(id),
     CONSTRAINT fk_notif_settings_updated_by FOREIGN KEY (updated_by) REFERENCES ecom_api_user(id)
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ---------------------------------------------------------------------------
 -- 2) Vínculo de cada usuario con su Telegram (una fila por usuario)
@@ -81,7 +85,7 @@ CREATE TABLE IF NOT EXISTS ecom_user_telegram_links (
     CONSTRAINT fk_telegram_link_user FOREIGN KEY (user_id) REFERENCES ecom_api_user(id),
     CONSTRAINT fk_telegram_link_created_by FOREIGN KEY (created_by) REFERENCES ecom_api_user(id),
     CONSTRAINT fk_telegram_link_updated_by FOREIGN KEY (updated_by) REFERENCES ecom_api_user(id)
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ---------------------------------------------------------------------------
 -- 3) Avisos que cada usuario quiere recibir. Sin fila = apagado.
@@ -109,7 +113,7 @@ CREATE TABLE IF NOT EXISTS ecom_notification_preferences (
     CONSTRAINT fk_notif_pref_user FOREIGN KEY (user_id) REFERENCES ecom_api_user(id),
     CONSTRAINT fk_notif_pref_created_by FOREIGN KEY (created_by) REFERENCES ecom_api_user(id),
     CONSTRAINT fk_notif_pref_updated_by FOREIGN KEY (updated_by) REFERENCES ecom_api_user(id)
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ---------------------------------------------------------------------------
 -- 4) Cola e historial de envíos, una fila por destinatario
@@ -144,7 +148,7 @@ CREATE TABLE IF NOT EXISTS ecom_notification_deliveries (
     CONSTRAINT fk_notif_delivery_user FOREIGN KEY (user_id) REFERENCES ecom_api_user(id),
     CONSTRAINT fk_notif_delivery_created_by FOREIGN KEY (created_by) REFERENCES ecom_api_user(id),
     CONSTRAINT fk_notif_delivery_updated_by FOREIGN KEY (updated_by) REFERENCES ecom_api_user(id)
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ---------------------------------------------------------------------------
 -- 5) Incidentes abiertos y resueltos: avisar una vez y avisar la recuperación
@@ -183,7 +187,7 @@ CREATE TABLE IF NOT EXISTS ecom_notification_incidents (
     CONSTRAINT fk_notif_incident_product FOREIGN KEY (product_id) REFERENCES ecom_products(id),
     CONSTRAINT fk_notif_incident_created_by FOREIGN KEY (created_by) REFERENCES ecom_api_user(id),
     CONSTRAINT fk_notif_incident_updated_by FOREIGN KEY (updated_by) REFERENCES ecom_api_user(id)
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ---------------------------------------------------------------------------
 -- 6) Última actividad de cada flujo del ERP (base del aviso por silencio)
@@ -206,7 +210,7 @@ CREATE TABLE IF NOT EXISTS ecom_erp_sync_state (
     UNIQUE KEY uq_erp_sync_state_feed (feed_code),
     CONSTRAINT fk_erp_sync_state_created_by FOREIGN KEY (created_by) REFERENCES ecom_api_user(id),
     CONSTRAINT fk_erp_sync_state_updated_by FOREIGN KEY (updated_by) REFERENCES ecom_api_user(id)
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ---------------------------------------------------------------------------
 -- 7) Publicaciones cerradas en MercadoLibre y su motivo
@@ -252,7 +256,7 @@ CREATE TABLE IF NOT EXISTS ecom_channel_listing_closures (
     CONSTRAINT fk_listing_closure_map FOREIGN KEY (channel_product_map_id) REFERENCES ecom_channel_product_map(id),
     CONSTRAINT fk_listing_closure_created_by FOREIGN KEY (created_by) REFERENCES ecom_api_user(id),
     CONSTRAINT fk_listing_closure_updated_by FOREIGN KEY (updated_by) REFERENCES ecom_api_user(id)
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ---------------------------------------------------------------------------
 -- 8) Ejecuciones de las tareas con horario fijo (no repetir tras un reinicio)
@@ -281,7 +285,7 @@ CREATE TABLE IF NOT EXISTS ecom_scheduled_job_runs (
     UNIQUE KEY uq_scheduled_job_run (job_code, scheduled_for),
     CONSTRAINT fk_job_run_created_by FOREIGN KEY (created_by) REFERENCES ecom_api_user(id),
     CONSTRAINT fk_job_run_updated_by FOREIGN KEY (updated_by) REFERENCES ecom_api_user(id)
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ---------------------------------------------------------------------------
 -- 9) Filas iniciales. No modifican filas que ya existan.
