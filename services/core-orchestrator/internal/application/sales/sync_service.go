@@ -44,8 +44,9 @@ var (
 )
 
 type Config struct {
-	// Enabled activa la ejecución periódica. La sincronización manual funciona
-	// aunque esté apagada.
+	// Enabled e Interval rigen la ejecución periódica mientras no se guarde otra
+	// cosa desde el dashboard. La sincronización manual funciona aunque esté
+	// apagada.
 	Enabled      bool
 	Interval     time.Duration
 	BackfillDays int
@@ -77,14 +78,17 @@ type SyncService struct {
 	state   *mysqlInfra.SaleSyncStateRepository
 	readers map[string]Reader
 	config  Config
+	// settings es lo guardado desde el dashboard.
+	settings settingsStore
 
 	requests chan syncRequest
 	mu       sync.Mutex
 	running  map[int64]bool
 }
 
-func NewSyncService(db *sql.DB, salesRepository *mysqlInfra.SalesRepository, stateRepository *mysqlInfra.SaleSyncStateRepository, config Config) *SyncService {
+func NewSyncService(db *sql.DB, salesRepository *mysqlInfra.SalesRepository, stateRepository *mysqlInfra.SaleSyncStateRepository, settingsRepository *mysqlInfra.SaleSyncSettingsRepository, config Config) *SyncService {
 	return &SyncService{
+		settings: settingsRepository,
 		db:       db,
 		sales:    salesRepository,
 		state:    stateRepository,
@@ -123,10 +127,6 @@ func (s *SyncService) Status(ctx context.Context) ([]mysqlInfra.SaleSyncStatusDT
 	return statuses, nil
 }
 
-func (s *SyncService) Settings() (enabled bool, interval time.Duration) {
-	return s.config.Enabled, s.config.Interval
-}
-
 // Request encola una sincronización inmediata de una conexión, o de todas las
 // activas si connectionID es 0. Devuelve las conexiones encoladas.
 func (s *SyncService) Request(ctx context.Context, connectionID int64, actorID *int64) ([]int64, error) {
@@ -162,23 +162,19 @@ func (s *SyncService) Request(ctx context.Context, connectionID int64, actorID *
 	return targets, nil
 }
 
-// Start atiende las solicitudes manuales y, si está habilitado, lanza las
-// corridas periódicas. Bloquea hasta que ctx se cancela y las corridas en
-// curso terminan: ejecutar con `go safe.Supervise(...)`.
+// Start atiende las solicitudes manuales y revisa cada minuto si toca una
+// corrida periódica. La configuración se lee en cada revisión, así que activarla
+// o apagarla no requiere reiniciar. Bloquea hasta que ctx se cancela y las
+// corridas en curso terminan: ejecutar con `go safe.Supervise(...)`.
 func (s *SyncService) Start(ctx context.Context) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 
-	var tick <-chan time.Time
-	if s.config.Enabled {
-		ticker := time.NewTicker(dueCheckInterval)
-		defer ticker.Stop()
-		tick = ticker.C
-		log.Printf("sales sync: activo, cada %s", s.config.Interval)
-		s.runDue(ctx, &wg)
-	} else {
-		log.Printf("sales sync: ejecución periódica apagada (SALES_SYNC_ENABLED!=true); solo manual")
-	}
+	ticker := time.NewTicker(dueCheckInterval)
+	defer ticker.Stop()
+
+	var lastLog string
+	s.checkDue(ctx, &wg, &lastLog)
 
 	for {
 		select {
@@ -186,13 +182,31 @@ func (s *SyncService) Start(ctx context.Context) {
 			return
 		case request := <-s.requests:
 			s.launch(ctx, &wg, request)
-		case <-tick:
-			s.runDue(ctx, &wg)
+		case <-ticker.C:
+			s.checkDue(ctx, &wg, &lastLog)
 		}
 	}
 }
 
-func (s *SyncService) runDue(ctx context.Context, wg *sync.WaitGroup) {
+// checkDue lanza las corridas que tocan, si están activadas. lastLog evita
+// repetir en el log un estado que no cambió.
+func (s *SyncService) checkDue(ctx context.Context, wg *sync.WaitGroup, lastLog *string) {
+	settings, err := s.Settings(ctx)
+	message := settings.describe()
+	if err != nil {
+		message = fmt.Sprintf("sales sync: no se pudo leer la configuración: %v", err)
+	}
+	if message != *lastLog {
+		*lastLog = message
+		log.Print(message)
+	}
+	if err != nil || !settings.Enabled {
+		return
+	}
+	s.runDue(ctx, wg, settings.Interval)
+}
+
+func (s *SyncService) runDue(ctx context.Context, wg *sync.WaitGroup, interval time.Duration) {
 	statuses, err := s.Status(ctx)
 	if err != nil {
 		log.Printf("sales sync: no se pudo leer el estado de las conexiones: %v", err)
@@ -200,7 +214,7 @@ func (s *SyncService) runDue(ctx context.Context, wg *sync.WaitGroup) {
 	}
 	now := time.Now()
 	for _, status := range statuses {
-		if status.Active && !status.Running && isDue(status.LastSuccessAt, status.LastStartedAt, now, s.config.Interval) {
+		if status.Active && !status.Running && isDue(status.LastSuccessAt, status.LastStartedAt, now, interval) {
 			s.launch(ctx, wg, syncRequest{connectionID: status.ConnectionID})
 		}
 	}

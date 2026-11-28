@@ -150,6 +150,8 @@ func NewRouter(
 		protected.Get("/api/sales", salesHandler.List)
 		protected.Get("/api/sales/sync-status", salesHandler.SyncStatus)
 		protected.Post("/api/sales/sync", salesHandler.Sync)
+		// Sin entrada en routePermissions: solo admin.
+		protected.Put("/api/sales/sync-settings", salesHandler.UpdateSyncSettings)
 		protected.Get("/api/sales/{id}", salesHandler.Get)
 
 		protected.Get("/api/products", productHandler.GetProducts)

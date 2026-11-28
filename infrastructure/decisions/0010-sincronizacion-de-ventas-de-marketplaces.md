@@ -45,6 +45,13 @@ pasa por `synapse-bridge`, Redis ni RabbitMQ.
 - Variables: `SALES_SYNC_ENABLED` (por defecto `false`),
   `SALES_SYNC_INTERVAL_HOURS` (4), `SALES_SYNC_BACKFILL_DAYS` (30),
   `SALES_SYNC_OVERLAP_MINUTES` (60).
+- **2026-11-28:** las corridas periódicas se activan y su intervalo (15 min a
+  24 h) se fija desde Ventas (solo `admin`, `PUT /api/sales/sync-settings`),
+  porque cambiar variables en Azure requiere permisos que no siempre se tienen.
+  Se guarda en `ecom_sale_sync_settings`
+  (`2026-11-28_sales_sync_settings.sql`). Mientras no haya fila (o tabla) rigen
+  `SALES_SYNC_ENABLED` y `SALES_SYNC_INTERVAL_HOURS`; después manda lo
+  guardado. Se lee cada minuto: no requiere reiniciar.
 - `SALES_SYNC_ENABLED` solo gobierna las corridas periódicas. "Sincronizar
   ahora" funciona aunque esté apagado, para poder probar una conexión a la vez.
 - Una conexión que falla se reintenta a los 30 minutos. Diez fallos seguidos de

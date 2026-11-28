@@ -108,6 +108,17 @@ export function useSale(id: number | null) {
     })
 }
 
+/** Activa o apaga la sincronización periódica (solo admin). */
+export function useSaveSalesSyncSettings() {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: async (input: { enabled: boolean; intervalMinutes: number }) => {
+            await apiClient.put("/api/sales/sync-settings", input)
+        },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: ["sales", "sync-status"] }),
+    })
+}
+
 /** "Sincronizar ahora": sin connectionId sincroniza todas las activas. */
 export function useRequestSalesSync() {
     const queryClient = useQueryClient()

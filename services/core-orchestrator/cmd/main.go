@@ -769,11 +769,14 @@ func main() {
 	go safe.Supervise(bgCtx, "meli import missing scheduler", meliImportMissingScheduler.Start)
 
 	// Ventas (ADR 0010): importa las ventas de MercadoLibre y del ecommerce
-	// de Odoo. Con SALES_SYNC_ENABLED=false solo atiende "Sincronizar ahora".
+	// de Odoo. La ejecución periódica se activa desde Ventas (o, mientras no se
+	// guarde nada ahí, con SALES_SYNC_ENABLED); apagada, solo atiende
+	// "Sincronizar ahora".
 	salesSyncService := salesApp.NewSyncService(
 		db,
 		mysqlInfra.NewSalesRepository(db),
 		mysqlInfra.NewSaleSyncStateRepository(db),
+		mysqlInfra.NewSaleSyncSettingsRepository(db),
 		salesApp.Config{
 			Enabled:      cfg.SalesSyncEnabled,
 			Interval:     cfg.SalesSyncInterval,

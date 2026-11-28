@@ -1,6 +1,8 @@
 import { RefreshCwIcon } from "lucide-react"
 
+import { useAuth } from "@/auth/AuthContext"
 import { Can } from "@/auth/Can"
+import { SalesSyncSettings } from "@/components/sales/SalesSyncSettings"
 import { Button } from "@/components/ui/button"
 import { getServerErrorMessage } from "@/lib/api"
 import { formatDateTime } from "@/lib/dashboard"
@@ -20,6 +22,7 @@ function formatInterval(minutes: number): string {
 /** Última sincronización y errores de cada conexión. */
 export function SalesSyncPanel({ enabled, intervalMinutes, connections }: SalesSyncPanelProps) {
     const sync = useRequestSalesSync()
+    const { isAdmin } = useAuth()
     const active = connections.filter((c) => c.active)
     const failing = active.filter((c) => c.lastError).length
 
@@ -29,7 +32,7 @@ export function SalesSyncPanel({ enabled, intervalMinutes, connections }: SalesS
                 <p className="text-xs text-muted-foreground">
                     {enabled
                         ? `Se actualiza cada ${formatInterval(intervalMinutes)}; un cambio puede tardar hasta ese tiempo en verse.`
-                        : "La actualización automática está apagada en el servidor."}
+                        : "La actualización automática está apagada."}
                 </p>
                 <Can any={["sales.sync"]}>
                     <Button
@@ -42,6 +45,8 @@ export function SalesSyncPanel({ enabled, intervalMinutes, connections }: SalesS
                     </Button>
                 </Can>
             </div>
+
+            {isAdmin ? <SalesSyncSettings enabled={enabled} intervalMinutes={intervalMinutes} /> : null}
 
             {sync.isError ? (
                 <p className="mt-2 text-xs text-destructive" role="alert">

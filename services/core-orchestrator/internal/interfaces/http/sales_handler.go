@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -92,12 +93,54 @@ func (h *SalesHandler) SyncStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "no se pudo consultar el estado de la sincronización")
 		return
 	}
-	enabled, interval := h.sync.Settings()
+	settings, err := h.sync.Settings(r.Context())
+	if err != nil {
+		log.Printf("error reading sales sync settings: %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "no se pudo consultar el estado de la sincronización")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled":         enabled,
-		"intervalMinutes": int(interval.Minutes()),
+		"enabled":         settings.Enabled,
+		"intervalMinutes": int(settings.Interval.Minutes()),
+		"settingsSource":  settings.Source,
 		"connections":     connections,
 	})
+}
+
+// UpdateSyncSettings: PUT /api/sales/sync-settings (solo admin) activa o apaga
+// la sincronización periódica y fija cada cuánto corre.
+func (h *SalesHandler) UpdateSyncSettings(w http.ResponseWriter, r *http.Request) {
+	user, ok := UserFromContext(r.Context())
+	if !ok {
+		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	var request struct {
+		Enabled         *bool `json:"enabled"`
+		IntervalMinutes int   `json:"intervalMinutes"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Enabled == nil {
+		writeJSONError(w, http.StatusBadRequest, "cuerpo de la petición inválido")
+		return
+	}
+
+	settings, err := h.sync.UpdateSettings(r.Context(), *request.Enabled,
+		time.Duration(request.IntervalMinutes)*time.Minute, user.ID)
+	switch {
+	case errors.Is(err, salesApp.ErrInvalidSyncInterval):
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, mysqlInfra.ErrSaleSyncSettingsTableMissing):
+		writeJSONError(w, http.StatusConflict, "Falta ejecutar 2026-11-28_sales_sync_settings.sql en la base de datos.")
+	case err != nil:
+		log.Printf("error saving sales sync settings: %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "no se pudo guardar la configuración")
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{
+			"enabled":         settings.Enabled,
+			"intervalMinutes": int(settings.Interval.Minutes()),
+			"settingsSource":  settings.Source,
+		})
+	}
 }
 
 // Sync: POST /api/sales/sync con {"connectionId": N}; sin connectionId

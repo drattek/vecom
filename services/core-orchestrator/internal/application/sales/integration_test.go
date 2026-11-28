@@ -137,7 +137,7 @@ func TestIntegrationSalesSync(t *testing.T) {
 	old.OrderedAt = time.Now().AddDate(0, 0, -60)
 	session.records = append(session.records, old)
 
-	service := NewSyncService(db, mysqlInfra.NewSalesRepository(db), mysqlInfra.NewSaleSyncStateRepository(db), Config{})
+	service := NewSyncService(db, mysqlInfra.NewSalesRepository(db), mysqlInfra.NewSaleSyncStateRepository(db), mysqlInfra.NewSaleSyncSettingsRepository(db), Config{})
 	service.Register(fakeReader{session: session})
 	queries := NewQueryService(mysqlInfra.NewSalesViewRepository(db))
 	run := func() mysqlInfra.SaleSyncStatusDTO {
