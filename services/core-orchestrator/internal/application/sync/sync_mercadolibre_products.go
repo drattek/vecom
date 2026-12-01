@@ -616,6 +616,18 @@ func (s *MercadoLibreProductSyncService) Refresh(ctx context.Context, product *m
 // keep in sync from MercadoLibre's own side instead). It also reports the
 // product's vehicle compatibilities (non-fatal, see the end of this method).
 func (s *MercadoLibreProductSyncService) Resync(ctx context.Context, product *mysqlInfra.ProductDTO, connectionID int64, listing *mysqlInfra.ChannelProductMapDTO) (bool, error) {
+	return s.resync(ctx, product, connectionID, listing, false)
+}
+
+// ResyncPriceStock implements channel_listings.PriceStockResyncer, used by the
+// connection-wide bulk resync: same rules and status transitions as Resync, but
+// it never resolves or sends attributes, description, pictures or vehicle
+// compatibilities (those are only resent by the per-product Resync).
+func (s *MercadoLibreProductSyncService) ResyncPriceStock(ctx context.Context, product *mysqlInfra.ProductDTO, connectionID int64, listing *mysqlInfra.ChannelProductMapDTO) (bool, error) {
+	return s.resync(ctx, product, connectionID, listing, true)
+}
+
+func (s *MercadoLibreProductSyncService) resync(ctx context.Context, product *mysqlInfra.ProductDTO, connectionID int64, listing *mysqlInfra.ChannelProductMapDTO, priceStockOnly bool) (bool, error) {
 	externalID := derefString(listing.ExternalID)
 	if externalID == "" {
 		return false, nil
@@ -693,13 +705,18 @@ func (s *MercadoLibreProductSyncService) Resync(ctx context.Context, product *my
 
 	externalCategoryID := derefString(listing.ExternalCategoryID)
 
-	attributes := s.resolvePackageAttributes(ctx, product.ID)
-	if externalCategoryID != "" {
-		customAttributes, _, _, err := s.resolveCustomAttributes(ctx, product, connectionID, externalCategoryID)
-		if err != nil {
-			return false, fmt.Errorf("error resolving custom attributes for product %d: %w", product.ID, err)
+	// Empty attributes are omitted from the payload (omitempty), so a
+	// price/stock-only push leaves the listing's attributes untouched.
+	var attributes []mercadoLibreInfra.ItemAttribute
+	if !priceStockOnly {
+		attributes = s.resolvePackageAttributes(ctx, product.ID)
+		if externalCategoryID != "" {
+			customAttributes, _, _, err := s.resolveCustomAttributes(ctx, product, connectionID, externalCategoryID)
+			if err != nil {
+				return false, fmt.Errorf("error resolving custom attributes for product %d: %w", product.ID, err)
+			}
+			attributes = append(attributes, customAttributes...)
 		}
-		attributes = append(attributes, customAttributes...)
 	}
 
 	if err := s.itemsHandler.UpdateItem(ctx, mercadoLibreInfra.UpdateItemRequest{
@@ -723,35 +740,9 @@ func (s *MercadoLibreProductSyncService) Resync(ctx context.Context, product *my
 		return false, fmt.Errorf("error updating mercadolibre item %s for product %d: %w", externalID, product.ID, err)
 	}
 
-	if product.Description != nil && strings.TrimSpace(*product.Description) != "" {
-		if err := s.itemsHandler.UpdateItemDescription(ctx, mercadoLibreInfra.UpdateItemDescriptionRequest{
-			AccessToken: accessToken,
-			ExternalID:  externalID,
-			PlainText:   *product.Description,
-		}); err != nil {
-			return false, fmt.Errorf("error updating mercadolibre item description %s for product %d: %w", externalID, product.ID, err)
-		}
-	}
-
-	images, err := s.productImagesRepository.FindAllByProductID(ctx, product.ID)
-	if err != nil {
-		return false, fmt.Errorf("error loading images for product %d: %w", product.ID, err)
-	}
-	if len(images) > 0 {
-		pictures := make([]mercadoLibreInfra.ItemPicture, 0, len(images))
-		for _, image := range images {
-			file, err := s.filesRepository.FindByID(ctx, image.FileID)
-			if err != nil {
-				return false, fmt.Errorf("error loading file %d for product %d: %w", image.FileID, product.ID, err)
-			}
-			pictures = append(pictures, mercadoLibreInfra.ItemPicture{Source: file.Path})
-		}
-		if err := s.itemsHandler.UpdateItemPictures(ctx, mercadoLibreInfra.UpdateItemPicturesRequest{
-			AccessToken: accessToken,
-			ExternalID:  externalID,
-			Pictures:    pictures,
-		}); err != nil {
-			return false, fmt.Errorf("error updating mercadolibre item pictures %s for product %d: %w", externalID, product.ID, err)
+	if !priceStockOnly {
+		if err := s.resyncContent(ctx, accessToken, externalID, product); err != nil {
+			return false, err
 		}
 	}
 
@@ -821,7 +812,7 @@ func (s *MercadoLibreProductSyncService) Resync(ctx context.Context, product *my
 	// Report the product's vehicle compatibilities too, same as at creation.
 	// Non-fatal: price/stock/attributes/pictures are already updated, and a
 	// compatibilities failure shouldn't mark the whole resync as failed.
-	if s.compatibilityService != nil {
+	if !priceStockOnly && s.compatibilityService != nil {
 		outcome, err := s.compatibilityService.PushForNewListing(ctx, accessToken, externalID, product, nil)
 		switch {
 		case err != nil:
@@ -836,6 +827,44 @@ func (s *MercadoLibreProductSyncService) Resync(ctx context.Context, product *my
 	}
 
 	return true, nil
+}
+
+// resyncContent resends the listing's description and pictures from the
+// product's current data; each one is skipped when the product has none.
+func (s *MercadoLibreProductSyncService) resyncContent(ctx context.Context, accessToken, externalID string, product *mysqlInfra.ProductDTO) error {
+	if product.Description != nil && strings.TrimSpace(*product.Description) != "" {
+		if err := s.itemsHandler.UpdateItemDescription(ctx, mercadoLibreInfra.UpdateItemDescriptionRequest{
+			AccessToken: accessToken,
+			ExternalID:  externalID,
+			PlainText:   *product.Description,
+		}); err != nil {
+			return fmt.Errorf("error updating mercadolibre item description %s for product %d: %w", externalID, product.ID, err)
+		}
+	}
+
+	images, err := s.productImagesRepository.FindAllByProductID(ctx, product.ID)
+	if err != nil {
+		return fmt.Errorf("error loading images for product %d: %w", product.ID, err)
+	}
+	if len(images) == 0 {
+		return nil
+	}
+	pictures := make([]mercadoLibreInfra.ItemPicture, 0, len(images))
+	for _, image := range images {
+		file, err := s.filesRepository.FindByID(ctx, image.FileID)
+		if err != nil {
+			return fmt.Errorf("error loading file %d for product %d: %w", image.FileID, product.ID, err)
+		}
+		pictures = append(pictures, mercadoLibreInfra.ItemPicture{Source: file.Path})
+	}
+	if err := s.itemsHandler.UpdateItemPictures(ctx, mercadoLibreInfra.UpdateItemPicturesRequest{
+		AccessToken: accessToken,
+		ExternalID:  externalID,
+		Pictures:    pictures,
+	}); err != nil {
+		return fmt.Errorf("error updating mercadolibre item pictures %s for product %d: %w", externalID, product.ID, err)
+	}
+	return nil
 }
 
 // SyncCompatibilities implements channel_listings.CompatibilitiesSyncer: it

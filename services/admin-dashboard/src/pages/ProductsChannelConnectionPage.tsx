@@ -28,7 +28,7 @@ export function ProductsChannelConnectionPage() {
                 connection && supportsResync ? (
                     <div className="flex flex-wrap items-center gap-4">
                         <Can any={["channel_listings.resync"]}>
-<EnqueueResyncButton connectionId={connection.id} />
+<EnqueueResyncButton connectionId={connection.id} priceStockOnly={!isOdoo} />
 </Can>
                         <ConnectionQueuePanel connectionId={connection.id} />
                         {isOdoo ? (

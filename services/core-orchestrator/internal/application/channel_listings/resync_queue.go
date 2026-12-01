@@ -20,7 +20,7 @@ type EnqueueResyncResult struct {
 
 // EnqueueConnectionResync queues, for every product published on connectionID,
 // a 'resync' entry that MarketplaceWorker later resolves through
-// ResyncProductListings (price and stock are pushed even when unchanged). It
+// ResyncPublishedPriceStock (price and stock are pushed even when unchanged). It
 // fails with ErrNoFullRefresherForChannel when the connection's channel has no
 // FullRefresher, so the queue never fills with rows nobody can process.
 func (s *Service) EnqueueConnectionResync(ctx context.Context, connectionID, actorID int64) (*EnqueueResyncResult, error) {

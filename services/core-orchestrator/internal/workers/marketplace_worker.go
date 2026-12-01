@@ -49,12 +49,13 @@ type QueuedCompatibilitiesSyncer interface {
 	SyncProductCompatibilities(ctx context.Context, input channelListingsApp.ResyncListingsInput) (*channelListingsApp.RefreshListingsResult, error)
 }
 
-// QueuedResyncer is implemented by channel_listings.Service. ResyncProductListings
-// runs the channel's full Resync (price and stock always pushed, never gated on
-// a change) on the product's existing publications on the connection; a failure
-// of one publication is reported in its outcome's Error, not as a call error.
+// QueuedResyncer is implemented by channel_listings.Service.
+// ResyncPublishedPriceStock pushes the product's existing publications on the
+// connection (price and stock always, never gated on a change; MercadoLibre
+// gets nothing else, other channels their full Resync); a failure of one
+// publication is reported in its outcome's Error, not as a call error.
 type QueuedResyncer interface {
-	ResyncProductListings(ctx context.Context, input channelListingsApp.ResyncListingsInput) (*channelListingsApp.RefreshListingsResult, error)
+	ResyncPublishedPriceStock(ctx context.Context, input channelListingsApp.ResyncListingsInput) (*channelListingsApp.RefreshListingsResult, error)
 }
 
 type MarketplaceWorkerConfig struct {
@@ -212,7 +213,7 @@ func (w *MarketplaceWorker) processCompatibilitiesEntry(ctx context.Context, ent
 	return true
 }
 
-// processResyncEntry claims entry and runs the full resync of the product's
+// processResyncEntry claims entry and runs the bulk resync of the product's
 // publications. Same contract as processCompatibilitiesEntry: any outcome error
 // marks the row failed with the joined messages; a product with nothing left to
 // push (closed, paused without stock or price) finishes as done.
@@ -226,7 +227,7 @@ func (w *MarketplaceWorker) processResyncEntry(ctx context.Context, entry mysqlI
 		return false
 	}
 
-	result, err := w.resyncer.ResyncProductListings(ctx, channelListingsApp.ResyncListingsInput{
+	result, err := w.resyncer.ResyncPublishedPriceStock(ctx, channelListingsApp.ResyncListingsInput{
 		ProductID:    entry.ProductID,
 		ConnectionID: entry.ConnectionID,
 	})

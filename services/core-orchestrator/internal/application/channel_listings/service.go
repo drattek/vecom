@@ -177,6 +177,21 @@ type FullRefresher interface {
 	Resync(ctx context.Context, product *mysqlInfra.ProductDTO, connectionID int64, listing *mysqlInfra.ChannelProductMapDTO) (bool, error)
 }
 
+// PriceStockResyncer is optionally implemented by a FullRefresher whose bulk
+// resync (see ResyncPublishedPriceStock) must only push price and stock
+// (MercadoLibre today). Like Resync, it is not gated on a detected change.
+type PriceStockResyncer interface {
+	ResyncPriceStock(ctx context.Context, product *mysqlInfra.ProductDTO, connectionID int64, listing *mysqlInfra.ChannelProductMapDTO) (bool, error)
+}
+
+// resyncFunc is the per-listing push resyncOne runs.
+type resyncFunc func(ctx context.Context, product *mysqlInfra.ProductDTO, connectionID int64, listing *mysqlInfra.ChannelProductMapDTO) (bool, error)
+
+const (
+	resyncFullDetail       = "resincronización completa"
+	resyncPriceStockDetail = "resincronización de precio y stock"
+)
+
 // CompatibilitiesSyncer is optionally implemented by the same service that
 // implements FullRefresher (MercadoLibre today) to report only the product's
 // vehicle compatibilities to an already-published listing, without touching
@@ -685,6 +700,18 @@ type ResyncListingsInput struct {
 // whether anything actually changed since the last sync (unlike
 // RefreshListings). One row failing doesn't stop the rest of the batch.
 func (s *Service) ResyncProductListings(ctx context.Context, input ResyncListingsInput) (*RefreshListingsResult, error) {
+	return s.resyncProductListings(ctx, input, false)
+}
+
+// ResyncPublishedPriceStock is what the connection-wide bulk resync runs for
+// each queued product: on channels whose refresher implements
+// PriceStockResyncer only price and stock are pushed; every other channel gets
+// the same full push as ResyncProductListings.
+func (s *Service) ResyncPublishedPriceStock(ctx context.Context, input ResyncListingsInput) (*RefreshListingsResult, error) {
+	return s.resyncProductListings(ctx, input, true)
+}
+
+func (s *Service) resyncProductListings(ctx context.Context, input ResyncListingsInput, bulk bool) (*RefreshListingsResult, error) {
 	if input.ProductID <= 0 {
 		return nil, ErrInvalidProductID
 	}
@@ -725,21 +752,26 @@ func (s *Service) ResyncProductListings(ctx context.Context, input ResyncListing
 		return nil, fmt.Errorf("error loading channel product map for product %d, connection %d: %w", input.ProductID, input.ConnectionID, err)
 	}
 
+	push, detail := resyncFunc(fullRefresher.Resync), resyncFullDetail
+	if priceStock, ok := fullRefresher.(PriceStockResyncer); ok && bulk {
+		push, detail = priceStock.ResyncPriceStock, resyncPriceStockDetail
+	}
+
 	results := make([]RefreshOutcome, 0, len(listings))
 	for i := range listings {
-		results = append(results, s.resyncOne(ctx, fullRefresher, &listings[i]))
+		results = append(results, s.resyncOne(ctx, push, detail, &listings[i]))
 	}
 
 	return &RefreshListingsResult{Results: results}, nil
 }
 
-// resyncOne loads listing's product and delegates to fullRefresher.Resync —
-// shared by every row ResyncProductListings processes so one bad row
+// resyncOne loads listing's product and delegates to push —
+// shared by every row resyncProductListings processes so one bad row
 // (product missing, refresher error) never stops the batch. Mirrors
-// refreshOne exactly, aside from calling Resync instead of Refresh; whether a
+// refreshOne exactly, aside from calling push instead of Refresh; whether a
 // given listing status (paused/under_review/closed) is worth calling out for
 // at all is left to each channel's own Resync implementation, same as Refresh.
-func (s *Service) resyncOne(ctx context.Context, fullRefresher FullRefresher, listing *mysqlInfra.ChannelProductMapDTO) RefreshOutcome {
+func (s *Service) resyncOne(ctx context.Context, push resyncFunc, detail string, listing *mysqlInfra.ChannelProductMapDTO) RefreshOutcome {
 	outcome := RefreshOutcome{ProductID: listing.ProductID}
 
 	externalID := ""
@@ -759,7 +791,7 @@ func (s *Service) resyncOne(ctx context.Context, fullRefresher FullRefresher, li
 	}
 	outcome.SKU = product.SKU
 
-	updated, err := fullRefresher.Resync(ctx, product, listing.ConnectionID, listing)
+	updated, err := push(ctx, product, listing.ConnectionID, listing)
 	if err != nil {
 		// A channel can leave a product alone on purpose and say why (not an error).
 		var skip interface{ ResyncSkipReason() string }
@@ -773,7 +805,7 @@ func (s *Service) resyncOne(ctx context.Context, fullRefresher FullRefresher, li
 		return outcome
 	}
 	if updated {
-		s.recordListingChange(ctx, listing, mysqlInfra.ListingEventResync, "resincronización completa")
+		s.recordListingChange(ctx, listing, mysqlInfra.ListingEventResync, detail)
 	}
 
 	outcome.Updated = updated
