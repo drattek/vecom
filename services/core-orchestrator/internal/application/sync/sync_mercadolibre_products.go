@@ -2240,7 +2240,7 @@ type ChannelProductMapSyncResult struct {
 // re-checks a listing's category after publish. For every
 // ecom_channel_product_map row on connectionID with an external id, this
 // fetches MercadoLibre's current status and category_id in the same
-// GET /items?ids=... call RefreshChannelProductMapStatus uses, and:
+// GET /items/bulk call RefreshChannelProductMapStatus uses, and:
 //
 //   - persists a changed status the same way (folded through
 //     foldMercadoLibreStatus), and

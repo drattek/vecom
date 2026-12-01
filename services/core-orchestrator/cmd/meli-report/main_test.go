@@ -18,7 +18,7 @@ func TestClientOnlyAllowsGet(t *testing.T) {
 	var methods []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		methods = append(methods, r.Method)
-		_, _ = w.Write([]byte(`[{"code":200,"body":{"id":"MLM1","status":"active","available_quantity":3,"price":99.5,
+		_, _ = w.Write([]byte(`[{"status_code":200,"id":"MLM1","body":{"id":"MLM1","status":"active","available_quantity":3,"price":99.5,
 			"shipping":{"logistic_type":"fulfillment"}}}]`))
 	}))
 	defer server.Close()

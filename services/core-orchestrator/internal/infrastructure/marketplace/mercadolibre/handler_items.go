@@ -506,7 +506,7 @@ func parseItemAPIError(statusCode int, body []byte) error {
 }
 
 // MaxItemsBatchSize is MercadoLibre's limit on how many ids a single
-// GET /items?ids=... multiget call accepts. Exported so a caller that needs
+// GET /items/bulk?ids=... call accepts. Exported so a caller that needs
 // to control pagination itself (e.g. sync.MercadoLibreListingsAuditService,
 // which re-checks token freshness between batches on a long account-wide
 // scan) can chunk consistently with what this package actually sends.
@@ -537,30 +537,28 @@ type ItemStatus struct {
 	LogisticType string `json:"logisticType,omitempty"`
 }
 
-type multigetItemEntry struct {
-	Code int `json:"code"`
-	Body struct {
-		ID         string   `json:"id"`
-		Status     string   `json:"status"`
-		SubStatus  []string `json:"sub_status"`
-		CategoryID string   `json:"category_id"`
-		Title      string   `json:"title"`
-		Permalink  string   `json:"permalink"`
-		Tags       []string `json:"tags"`
+type itemStatusBody struct {
+	ID         string   `json:"id"`
+	Status     string   `json:"status"`
+	SubStatus  []string `json:"sub_status"`
+	CategoryID string   `json:"category_id"`
+	Title      string   `json:"title"`
+	Permalink  string   `json:"permalink"`
+	Tags       []string `json:"tags"`
 
-		AvailableQuantity *int     `json:"available_quantity"`
-		Price             *float64 `json:"price"`
-		Shipping          struct {
-			LogisticType string `json:"logistic_type"`
-		} `json:"shipping"`
-	} `json:"body"`
+	AvailableQuantity *int     `json:"available_quantity"`
+	Price             *float64 `json:"price"`
+	Shipping          struct {
+		LogisticType string `json:"logistic_type"`
+	} `json:"shipping"`
 }
 
 // GetItemsStatus fetches the current status of every id in externalIDs via
-// GET /items?ids=..., batching requests in groups of up to
+// GET /items/bulk, batching requests in groups of up to
 // MaxItemsBatchSize since that's the most MercadoLibre accepts per call.
-// ids that MercadoLibre couldn't resolve (code != 200, e.g. deleted items)
-// are silently omitted from the result rather than failing the whole batch.
+// ids that MercadoLibre couldn't resolve (status_code != 200, e.g. deleted
+// items) are silently omitted from the result rather than failing the whole
+// batch.
 func (h *ItemsHandler) GetItemsStatus(ctx context.Context, accessToken string, externalIDs []string) ([]ItemStatus, error) {
 	statuses := make([]ItemStatus, 0, len(externalIDs))
 
@@ -571,39 +569,21 @@ func (h *ItemsHandler) GetItemsStatus(ctx context.Context, accessToken string, e
 		}
 		batch := externalIDs[start:end]
 
-		requestURL := fmt.Sprintf("%s/items?ids=%s", h.client.baseURL, strings.Join(batch, ","))
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+		entries, err := h.getItemsBulk(ctx, accessToken, batch, nil, "items status")
 		if err != nil {
-			return nil, fmt.Errorf("error creating mercadolibre items status request: %w", err)
-		}
-		request.Header.Set("Authorization", "Bearer "+accessToken)
-
-		response, err := h.client.Do(request)
-		if err != nil {
-			return nil, fmt.Errorf("error calling mercadolibre items status endpoint: %w", err)
-		}
-
-		responsePayload, err := io.ReadAll(response.Body)
-		response.Body.Close()
-		if err != nil {
-			return nil, fmt.Errorf("error reading mercadolibre items status response: %w", err)
-		}
-
-		if response.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("mercadolibre items status failed (%d): %s", response.StatusCode, responsePayload)
-		}
-
-		var entries []multigetItemEntry
-		if err := json.Unmarshal(responsePayload, &entries); err != nil {
-			return nil, fmt.Errorf("error decoding mercadolibre items status response: %w", err)
+			return nil, err
 		}
 
 		for _, entry := range entries {
-			if entry.Code != http.StatusOK {
-				log.Printf("mercadolibre items status: id=%s returned code=%d, skipping", entry.Body.ID, entry.Code)
+			if entry.StatusCode != http.StatusOK {
+				log.Printf("mercadolibre items status: id=%s returned status_code=%d, skipping", entry.ID, entry.StatusCode)
 				continue
 			}
-			statuses = append(statuses, ItemStatus{ID: entry.Body.ID, Status: entry.Body.Status, SubStatus: entry.Body.SubStatus, CategoryID: entry.Body.CategoryID, Title: entry.Body.Title, Permalink: entry.Body.Permalink, Tags: entry.Body.Tags, AvailableQuantity: entry.Body.AvailableQuantity, Price: entry.Body.Price, LogisticType: entry.Body.Shipping.LogisticType})
+			var body itemStatusBody
+			if err := entry.decode(&body, "items status"); err != nil {
+				return nil, err
+			}
+			statuses = append(statuses, ItemStatus{ID: body.ID, Status: body.Status, SubStatus: body.SubStatus, CategoryID: body.CategoryID, Title: body.Title, Permalink: body.Permalink, Tags: body.Tags, AvailableQuantity: body.AvailableQuantity, Price: body.Price, LogisticType: body.Shipping.LogisticType})
 		}
 	}
 
@@ -981,7 +961,7 @@ func (h *ItemsHandler) ScanSellerItems(ctx context.Context, accessToken string, 
 	return &page, nil
 }
 
-// ItemSummary is the minimal GET /items?ids=...&attributes=id,price,available_quantity
+// ItemSummary is the minimal id/price/available_quantity GET /items/bulk
 // projection used for a first, cheap pass over every listing in the account
 // — see GetItemsSummary — before fetching full detail only for the ones
 // that actually match the audit's price/stock filter.
@@ -991,114 +971,68 @@ type ItemSummary struct {
 	AvailableQuantity int     `json:"available_quantity"`
 }
 
-type multigetItemSummaryEntry struct {
-	Code int         `json:"code"`
-	Body ItemSummary `json:"body"`
-}
-
 // GetItemsSummary fetches just id/price/available_quantity for a single
-// batch of up to MaxItemsBatchSize ids via one GET /items?ids=... call,
+// batch of up to MaxItemsBatchSize ids via one GET /items/bulk call,
 // restricting the response to those three fields (the "attributes" query
-// param here selects which fields the multiget returns, unrelated to an
+// param here selects which fields the bulk read returns, unrelated to an
 // item's own custom attributes) to keep an account-wide scan cheap. Callers
 // with more than MaxItemsBatchSize ids must chunk and call this once per
 // batch themselves — see sync.MercadoLibreListingsAuditService, which
 // deliberately re-validates token freshness between batches on a
 // potentially long account-wide scan rather than trusting one token to
-// outlive the whole run. ids MercadoLibre couldn't resolve (code != 200) are
+// outlive the whole run. ids MercadoLibre couldn't resolve (status_code != 200) are
 // silently omitted, same as GetItemsStatus.
 func (h *ItemsHandler) GetItemsSummary(ctx context.Context, accessToken string, externalIDs []string) ([]ItemSummary, error) {
-	requestURL := fmt.Sprintf("%s/items?ids=%s&attributes=id,price,available_quantity", h.client.baseURL, strings.Join(externalIDs, ","))
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+	entries, err := h.getItemsBulk(ctx, accessToken, externalIDs, []string{"id", "price", "available_quantity"}, "items summary")
 	if err != nil {
-		return nil, fmt.Errorf("error creating mercadolibre items summary request: %w", err)
-	}
-	request.Header.Set("Authorization", "Bearer "+accessToken)
-
-	response, err := h.client.Do(request)
-	if err != nil {
-		return nil, fmt.Errorf("error calling mercadolibre items summary endpoint: %w", err)
-	}
-	defer response.Body.Close()
-
-	responsePayload, err := io.ReadAll(response.Body)
-	if err != nil {
-		return nil, fmt.Errorf("error reading mercadolibre items summary response: %w", err)
-	}
-
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("mercadolibre items summary failed (%d): %s", response.StatusCode, responsePayload)
-	}
-
-	var entries []multigetItemSummaryEntry
-	if err := json.Unmarshal(responsePayload, &entries); err != nil {
-		return nil, fmt.Errorf("error decoding mercadolibre items summary response: %w", err)
+		return nil, err
 	}
 
 	summaries := make([]ItemSummary, 0, len(entries))
 	for _, entry := range entries {
-		if entry.Code != http.StatusOK {
+		if entry.StatusCode != http.StatusOK {
 			continue
 		}
-		summaries = append(summaries, entry.Body)
+		var summary ItemSummary
+		if err := entry.decode(&summary, "items summary"); err != nil {
+			return nil, err
+		}
+		summaries = append(summaries, summary)
 	}
 
 	return summaries, nil
 }
 
-// mercadoLibreItemDetailFields restricts GetItemsDetail's multiget response
+// mercadoLibreItemDetailFields restricts GetItemsDetail's bulk response
 // to exactly what sync.MercadoLibreListingsAuditService needs — avoids
 // pulling every other (often heavy) item field, e.g. description or
 // variations, for a batch call.
 const mercadoLibreItemDetailFields = "id,title,price,available_quantity,category_id,domain_id,tags,user_product_id,attributes,seller_custom_field,catalog_product_id"
 
-type multigetItemDetailEntry struct {
-	Code int        `json:"code"`
-	Body ItemDetail `json:"body"`
-}
-
 // GetItemsDetail fetches full ItemDetail for a single batch of up to
-// MaxItemsBatchSize ids via one GET /items?ids=... call — meant to be called
+// MaxItemsBatchSize ids via one GET /items/bulk call — meant to be called
 // only for the (usually much smaller) subset of ids GetItemsSummary already
 // flagged as matching, not the whole account. Callers with more than
 // MaxItemsBatchSize matched ids must chunk and call this once per batch
 // themselves, same contract as GetItemsSummary. ids MercadoLibre couldn't
-// resolve (code != 200) are silently omitted, same as GetItemsStatus.
+// resolve (status_code != 200) are silently omitted, same as GetItemsStatus.
 func (h *ItemsHandler) GetItemsDetail(ctx context.Context, accessToken string, externalIDs []string) ([]ItemDetail, error) {
-	requestURL := fmt.Sprintf("%s/items?ids=%s&attributes=%s", h.client.baseURL, strings.Join(externalIDs, ","), mercadoLibreItemDetailFields)
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+	entries, err := h.getItemsBulk(ctx, accessToken, externalIDs, strings.Split(mercadoLibreItemDetailFields, ","), "items detail")
 	if err != nil {
-		return nil, fmt.Errorf("error creating mercadolibre items detail request: %w", err)
-	}
-	request.Header.Set("Authorization", "Bearer "+accessToken)
-
-	response, err := h.client.Do(request)
-	if err != nil {
-		return nil, fmt.Errorf("error calling mercadolibre items detail endpoint: %w", err)
-	}
-	defer response.Body.Close()
-
-	responsePayload, err := io.ReadAll(response.Body)
-	if err != nil {
-		return nil, fmt.Errorf("error reading mercadolibre items detail response: %w", err)
-	}
-
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("mercadolibre items detail failed (%d): %s", response.StatusCode, responsePayload)
-	}
-
-	var entries []multigetItemDetailEntry
-	if err := json.Unmarshal(responsePayload, &entries); err != nil {
-		return nil, fmt.Errorf("error decoding mercadolibre items detail response: %w", err)
+		return nil, err
 	}
 
 	details := make([]ItemDetail, 0, len(entries))
 	for _, entry := range entries {
-		if entry.Code != http.StatusOK {
-			log.Printf("mercadolibre items detail: id=%s returned code=%d, skipping", entry.Body.ID, entry.Code)
+		if entry.StatusCode != http.StatusOK {
+			log.Printf("mercadolibre items detail: id=%s returned status_code=%d, skipping", entry.ID, entry.StatusCode)
 			continue
 		}
-		details = append(details, entry.Body)
+		var detail ItemDetail
+		if err := entry.decode(&detail, "items detail"); err != nil {
+			return nil, err
+		}
+		details = append(details, detail)
 	}
 
 	return details, nil

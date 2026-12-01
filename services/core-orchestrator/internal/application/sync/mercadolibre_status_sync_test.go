@@ -71,7 +71,7 @@ func newStatusService(t *testing.T, local localListing, response string) (*Merca
 	}, database
 }
 
-func multiget(item string) string { return fmt.Sprintf(`[{"code":200,"body":%s}]`, item) }
+func multiget(item string) string { return fmt.Sprintf(`[{"status_code":200,"body":%s}]`, item) }
 
 // runStatusSync ejecuta la sincronización de estado y categoría real.
 func runStatusSync(t *testing.T, local localListing, item string) *sqlscript.DB {
