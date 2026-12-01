@@ -1,24 +1,26 @@
-import { getServerErrorMessage } from "@/lib/api"
-import { useSaveSalesSyncSettings } from "@/lib/sales"
+import type { UseMutationResult } from "@tanstack/react-query"
 
-const INTERVAL_OPTIONS = [15, 30, 60, 120, 240, 360, 720, 1440]
+import { getServerErrorMessage } from "@/lib/api"
+
+export type SyncSettingsInput = { enabled: boolean; intervalMinutes: number }
 
 function intervalLabel(minutes: number): string {
     return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`
 }
 
-type SalesSyncSettingsProps = {
+type SyncSettingsProps = {
     enabled: boolean
     intervalMinutes: number
+    intervalOptions: number[]
+    save: UseMutationResult<void, Error, SyncSettingsInput>
 }
 
 /** Interruptor e intervalo de la sincronización automática. Solo para administradores. */
-export function SalesSyncSettings({ enabled, intervalMinutes }: SalesSyncSettingsProps) {
-    const save = useSaveSalesSyncSettings()
+export function SyncSettings({ enabled, intervalMinutes, intervalOptions, save }: SyncSettingsProps) {
     // Un valor fijado por variable de entorno puede no estar en la lista.
-    const options = INTERVAL_OPTIONS.includes(intervalMinutes)
-        ? INTERVAL_OPTIONS
-        : [...INTERVAL_OPTIONS, intervalMinutes].sort((a, b) => a - b)
+    const options = intervalOptions.includes(intervalMinutes)
+        ? intervalOptions
+        : [...intervalOptions, intervalMinutes].sort((a, b) => a - b)
     // Mientras se guarda se muestra lo elegido.
     const shown = save.isPending && save.variables ? save.variables : { enabled, intervalMinutes }
 

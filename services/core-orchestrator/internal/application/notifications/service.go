@@ -91,6 +91,7 @@ type Service struct {
 	erpState      erpStateStore
 	batches       batchSource
 	sales         saleSource
+	questions     questionSource
 	listingStates listingStateSource
 	stockPauses   stockPauseSource
 	jobs          jobStore
@@ -134,6 +135,7 @@ func NewService(
 		erpState:      mysqlInfra.NewErpSyncStateRepository(db),
 		batches:       mysqlInfra.NewNotificationQueryRepository(db),
 		sales:         mysqlInfra.NewNotificationQueryRepository(db),
+		questions:     mysqlInfra.NewNotificationQueryRepository(db),
 		listingStates: mysqlInfra.NewNotificationQueryRepository(db),
 		stockPauses:   mysqlInfra.NewNotificationQueryRepository(db),
 		jobs:          mysqlInfra.NewScheduledJobRunRepository(db),

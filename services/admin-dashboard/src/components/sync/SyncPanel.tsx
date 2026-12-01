@@ -1,18 +1,24 @@
+import type { UseMutationResult } from "@tanstack/react-query"
 import { RefreshCwIcon } from "lucide-react"
 
 import { useAuth } from "@/auth/AuthContext"
 import { Can } from "@/auth/Can"
-import { SalesSyncSettings } from "@/components/sales/SalesSyncSettings"
+import { SyncSettings, type SyncSettingsInput } from "@/components/sync/SyncSettings"
 import { Button } from "@/components/ui/button"
 import { getServerErrorMessage } from "@/lib/api"
 import { formatDateTime } from "@/lib/dashboard"
-import { useRequestSalesSync } from "@/lib/sales"
-import type { SalesSyncConnection } from "@/lib/schemas/sales"
+import type { SyncConnection } from "@/lib/schemas/sync"
 
-type SalesSyncPanelProps = {
+type SyncPanelProps = {
     enabled: boolean
     intervalMinutes: number
-    connections: SalesSyncConnection[]
+    connections: SyncConnection[]
+    /** "Sincronizar ahora": sin connectionId sincroniza todas las activas. */
+    sync: UseMutationResult<void, Error, number | undefined>
+    saveSettings: UseMutationResult<void, Error, SyncSettingsInput>
+    syncPermission: string
+    intervalOptions: number[]
+    emptyText: string
 }
 
 function formatInterval(minutes: number): string {
@@ -20,8 +26,9 @@ function formatInterval(minutes: number): string {
 }
 
 /** Última sincronización y errores de cada conexión. */
-export function SalesSyncPanel({ enabled, intervalMinutes, connections }: SalesSyncPanelProps) {
-    const sync = useRequestSalesSync()
+export function SyncPanel({
+    enabled, intervalMinutes, connections, sync, saveSettings, syncPermission, intervalOptions, emptyText,
+}: SyncPanelProps) {
     const { isAdmin } = useAuth()
     const active = connections.filter((c) => c.active)
     const failing = active.filter((c) => c.lastError).length
@@ -34,7 +41,7 @@ export function SalesSyncPanel({ enabled, intervalMinutes, connections }: SalesS
                         ? `Se actualiza cada ${formatInterval(intervalMinutes)}; un cambio puede tardar hasta ese tiempo en verse.`
                         : "La actualización automática está apagada."}
                 </p>
-                <Can any={["sales.sync"]}>
+                <Can any={[syncPermission]}>
                     <Button
                         variant="outline"
                         size="sm"
@@ -46,7 +53,14 @@ export function SalesSyncPanel({ enabled, intervalMinutes, connections }: SalesS
                 </Can>
             </div>
 
-            {isAdmin ? <SalesSyncSettings enabled={enabled} intervalMinutes={intervalMinutes} /> : null}
+            {isAdmin ? (
+                <SyncSettings
+                    enabled={enabled}
+                    intervalMinutes={intervalMinutes}
+                    intervalOptions={intervalOptions}
+                    save={saveSettings}
+                />
+            ) : null}
 
             {sync.isError ? (
                 <p className="mt-2 text-xs text-destructive" role="alert">
@@ -56,7 +70,7 @@ export function SalesSyncPanel({ enabled, intervalMinutes, connections }: SalesS
 
             {active.length === 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">
-                    No hay conexiones activas de MercadoLibre u Odoo.
+                    {emptyText}
                 </p>
             ) : (
                 <details className="mt-2">
@@ -89,7 +103,7 @@ export function SalesSyncPanel({ enabled, intervalMinutes, connections }: SalesS
                                         <p className="mt-0.5 text-xs break-words text-destructive">{connection.lastError}</p>
                                     ) : null}
                                 </div>
-                                <Can any={["sales.sync"]}>
+                                <Can any={[syncPermission]}>
                                     <Button
                                         variant="ghost"
                                         size="sm"

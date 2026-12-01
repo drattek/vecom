@@ -17,6 +17,7 @@ const RESOURCE_LABELS: Record<string, string> = {
     dashboard: "Dashboard",
     reports: "Reportes de publicaciones",
     sales: "Ventas",
+    questions: "Preguntas de compradores",
     meli_listings: "Publicaciones de MercadoLibre",
     users: "Usuarios",
     roles: "Roles y permisos",

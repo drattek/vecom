@@ -80,6 +80,7 @@ func NewRouter(
 	rolesHandler *httpHandler.RolesHandler,
 	dashboardHandler *httpHandler.DashboardHandler,
 	salesHandler *httpHandler.SalesHandler,
+	questionsHandler *httpHandler.QuestionsHandler,
 	mercadoLibreOAuthHandler *httpHandler.MercadoLibreOAuthHandler,
 	notificationHandler *httpHandler.NotificationHandler,
 ) http.Handler {
@@ -155,6 +156,10 @@ func NewRouter(
 		// Sin entrada en routePermissions: solo admin.
 		protected.Put("/api/sales/sync-settings", salesHandler.UpdateSyncSettings)
 		protected.Get("/api/sales/{id}", salesHandler.Get)
+		protected.Get("/api/questions", questionsHandler.List)
+		protected.Get("/api/questions/sync-status", questionsHandler.SyncStatus)
+		protected.Post("/api/questions/sync", questionsHandler.Sync)
+		protected.Put("/api/questions/sync-settings", questionsHandler.UpdateSyncSettings)
 
 		protected.Get("/api/products", productHandler.GetProducts)
 		protected.Get("/api/products/{id}", productHandler.GetProductByID)

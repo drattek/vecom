@@ -103,7 +103,11 @@ INSERT INTO ecom_permissions (resource, action, description) VALUES
 
     -- Ventas (ADR 0010)
     ('sales',                'view',              'Ver las ventas y su detalle, incluidos los datos del cliente'),
-    ('sales',                'sync',              'Ejecutar "Sincronizar ahora" en la sección de ventas')
+    ('sales',                'sync',              'Ejecutar "Sincronizar ahora" en la sección de ventas'),
+
+    -- Preguntas de compradores (ADR 0013)
+    ('questions',            'view',              'Ver las preguntas de compradores'),
+    ('questions',            'sync',              'Ejecutar "Sincronizar ahora" en la sección de preguntas')
 ON DUPLICATE KEY UPDATE description = VALUES(description);
 
 -- Verificación rápida:

@@ -70,6 +70,11 @@ func buildRoutePermissions() httpHandler.RoutePolicy {
 	set("GET", "/api/sales/sync-status", "sales.view")
 	set("POST", "/api/sales/sync", "sales.sync")
 
+	// ---- Preguntas de compradores (ADR 0013) -------------------------------
+	set("GET", "/api/questions", "questions.view")
+	set("GET", "/api/questions/sync-status", "questions.view")
+	set("POST", "/api/questions/sync", "questions.sync")
+
 	// ---- Usuarios, roles y permisos --------------------------------------
 	set("GET", "/api/users", "users.view")
 	set("GET", "/api/users/{id}", "users.view", "users.edit")

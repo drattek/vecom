@@ -98,7 +98,7 @@ const sidebarItems: SidebarItem[] = [
     title: 'Ventas',
     path: '/sales',
     icon: ReceiptTextIcon,
-    permissions: ['sales.view'],
+    permissions: ['sales.view', 'questions.view'],
   },
   {
     title: 'MercadoLibre',
@@ -260,6 +260,53 @@ export function AppSidebar() {
                               <span>Publicaciones</span>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
+                        </SidebarMenuSub>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  )
+                }
+
+                if (item.path === '/sales') {
+                  const isQuestions = location.pathname === '/sales/questions'
+
+                  return (
+                    <Collapsible
+                      key={item.path}
+                      defaultOpen={isActive}
+                      className="group/collapsible"
+                      render={<SidebarMenuItem />}
+                    >
+                      <CollapsibleTrigger
+                        render={
+                          <SidebarMenuButton isActive={isActive} tooltip={item.title}>
+                            <Icon />
+                            <span>{item.title}</span>
+                            <ChevronRightIcon className="ml-auto transition-transform data-panel-open:rotate-90" />
+                          </SidebarMenuButton>
+                        }
+                      />
+                      <CollapsibleContent>
+                        <SidebarMenuSub>
+                          {can('sales.view') ? (
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton
+                              render={<Link to="/sales" />}
+                              isActive={isActive && !isQuestions}
+                            >
+                              <span>Ventas</span>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                          ) : null}
+                          {can('questions.view') ? (
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton
+                              render={<Link to="/sales/questions" />}
+                              isActive={isQuestions}
+                            >
+                              <span>Preguntas</span>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                          ) : null}
                         </SidebarMenuSub>
                       </CollapsibleContent>
                     </Collapsible>

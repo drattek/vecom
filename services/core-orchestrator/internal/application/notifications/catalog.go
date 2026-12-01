@@ -13,6 +13,7 @@ const (
 	TypeMeliListingClosed   = "meli_listing_closed"
 	TypeBulkProcessFinished = "bulk_process_finished"
 	TypeNewSale             = "new_sale"
+	TypeNewQuestion         = "new_question"
 	TypeMeliRefreshFinished = "meli_refresh_finished"
 	TypeOdooRefreshFinished = "odoo_refresh_finished"
 )
@@ -93,6 +94,12 @@ var catalog = []Definition{
 		Label:       "Venta nueva",
 		Description: "Un mensaje por cada venta, sin datos del cliente, cuando la sincronización la registra.",
 		Permissions: []string{"sales.view"},
+	},
+	{
+		Type: TypeNewQuestion, Group: "Ventas", Delivery: DeliveryAfterSync, Active: true,
+		Label:       "Pregunta nueva en MercadoLibre",
+		Description: "Un mensaje por cada pregunta sin responder, con su texto y la publicación, cuando la sincronización la registra.",
+		Permissions: []string{"questions.view"},
 	},
 }
 

@@ -54,6 +54,7 @@ import (
 	syncApp "core-orchestrator/internal/application/sync"
 	usersApp "core-orchestrator/internal/application/users"
 	rolesApp "core-orchestrator/internal/application/roles"
+	questionsApp "core-orchestrator/internal/application/questions"
 	salesApp "core-orchestrator/internal/application/sales"
 	"core-orchestrator/internal/config"
 	banxicoInfra "core-orchestrator/internal/infrastructure/banxico"
@@ -801,6 +802,27 @@ func main() {
 		salesSyncService,
 	)
 
+	// Preguntas de compradores de MercadoLibre (ADR 0013). La ejecución
+	// periódica se activa desde Ventas → Preguntas; apagada, solo atiende
+	// "Sincronizar ahora".
+	questionsSyncService := questionsApp.NewSyncService(
+		mysqlInfra.NewQuestionsRepository(db),
+		mysqlInfra.NewSalesRepository(db),
+		mysqlInfra.NewQuestionSyncStateRepository(db),
+		mysqlInfra.NewQuestionSyncSettingsRepository(db),
+		questionsApp.NewMercadoLibreAPI(
+			mercadoLibreInfra.NewQuestionsHandler(mercadoLibreInfra.NewClient(nil, "", mercadoLibreRateLimiter)),
+			mercadoLibreInfra.NewItemsHandler(mercadoLibreInfra.NewClient(nil, "", mercadoLibreRateLimiter)),
+			mercadoLibreInfra.NewUsersHandler(mercadoLibreInfra.NewClient(nil, "", mercadoLibreRateLimiter)),
+			mercadoLibreTokenService,
+		),
+	)
+	go safe.Supervise(bgCtx, "questions sync", questionsSyncService.Start)
+	questionsHandler := httpHandler.NewQuestionsHandler(
+		questionsApp.NewQueryService(mysqlInfra.NewQuestionsRepository(db)),
+		questionsSyncService,
+	)
+
 	// Vinculación OAuth de las conexiones de MercadoLibre. El state pendiente
 	// vive en Redis, de un solo uso y con caducidad.
 	mercadoLibreOAuthHandler := httpHandler.NewMercadoLibreOAuthHandler(syncApp.NewMercadoLibreOAuthService(
@@ -841,6 +863,7 @@ func main() {
 		rolesHandler,
 		dashboardHandler,
 		salesHandler,
+		questionsHandler,
 		mercadoLibreOAuthHandler,
 		notificationHandler,
 	)

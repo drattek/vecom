@@ -68,6 +68,7 @@ func (s *Service) Monitor(ctx context.Context) {
 		}
 		run("finished batches", s.checkFinishedBatches)
 		run("new sales", s.checkNewSales)
+		run("new questions", s.checkNewQuestions)
 		if s.now().Sub(lastPublicationCheck) >= publicationCheckEvery {
 			lastPublicationCheck = s.now()
 			run("publication errors", s.checkPublicationErrors)

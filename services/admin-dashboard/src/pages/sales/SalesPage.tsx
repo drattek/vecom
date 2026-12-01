@@ -4,8 +4,8 @@ import { Link, useSearchParams } from "react-router-dom"
 
 import { PageHeader } from "@/components/PageHeader"
 import { TablePagination } from "@/components/TablePagination"
-import { SalesSyncPanel } from "@/components/sales/SalesSyncPanel"
 import { StatusBadge } from "@/components/sales/StatusBadge"
+import { SyncPanel } from "@/components/sync/SyncPanel"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -16,13 +16,16 @@ import {
     ORDER_STATUS,
     PAYMENT_STATUS,
     SHIPPING_STATUS,
+    useRequestSalesSync,
     useSales,
+    useSaveSalesSyncSettings,
     useSalesSyncStatus,
 } from "@/lib/sales"
 
 const ALL = "all"
 const DEFAULT_PAGE_SIZE = 25
 const COLUMNS = 9
+const SYNC_INTERVAL_OPTIONS = [15, 30, 60, 120, 240, 360, 720, 1440]
 
 type FilterItem = { value: string; label: string }
 
@@ -77,6 +80,8 @@ export function SalesPage() {
     }
 
     const syncStatus = useSalesSyncStatus()
+    const requestSync = useRequestSalesSync()
+    const saveSyncSettings = useSaveSalesSyncSettings()
     const connections = syncStatus.data?.connections ?? []
     const revision = connections.map((c) => c.lastFinishedAt ?? "").join("|")
 
@@ -121,10 +126,15 @@ export function SalesPage() {
                 </p>
 
                 {syncStatus.data ? (
-                    <SalesSyncPanel
+                    <SyncPanel
                         enabled={syncStatus.data.enabled}
                         intervalMinutes={syncStatus.data.intervalMinutes}
                         connections={connections}
+                        sync={requestSync}
+                        saveSettings={saveSyncSettings}
+                        syncPermission="sales.sync"
+                        intervalOptions={SYNC_INTERVAL_OPTIONS}
+                        emptyText="No hay conexiones activas de MercadoLibre u Odoo."
                     />
                 ) : null}
                 {syncStatus.isError ? (

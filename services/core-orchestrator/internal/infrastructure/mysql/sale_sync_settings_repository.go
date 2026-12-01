@@ -23,10 +23,18 @@ type SaleSyncSettingsDTO struct {
 
 type SaleSyncSettingsRepository struct {
 	db Querier
+	// table es una constante del código, nunca una entrada externa.
+	table string
 }
 
 func NewSaleSyncSettingsRepository(db Querier) *SaleSyncSettingsRepository {
-	return &SaleSyncSettingsRepository{db: db}
+	return &SaleSyncSettingsRepository{db: db, table: "ecom_sale_sync_settings"}
+}
+
+// NewQuestionSyncSettingsRepository guarda la configuración del job de
+// preguntas (ADR 0013), en una tabla con las mismas columnas.
+func NewQuestionSyncSettingsRepository(db Querier) *SaleSyncSettingsRepository {
+	return &SaleSyncSettingsRepository{db: db, table: "ecom_question_sync_settings"}
 }
 
 func isMissingTable(err error) bool {
@@ -40,21 +48,21 @@ func (r *SaleSyncSettingsRepository) Find(ctx context.Context) (*SaleSyncSetting
 	var dto SaleSyncSettingsDTO
 	err := r.db.QueryRowContext(ctx, `
 		SELECT is_enabled, interval_minutes
-		FROM ecom_sale_sync_settings
+		FROM `+r.table+`
 		WHERE singleton_key = 1 AND deleted_at IS NULL
 	`).Scan(&dto.IsEnabled, &dto.IntervalMinutes)
 	switch {
 	case errors.Is(err, sql.ErrNoRows), isMissingTable(err):
 		return nil, nil
 	case err != nil:
-		return nil, fmt.Errorf("reading sales sync settings: %w", err)
+		return nil, fmt.Errorf("reading %s: %w", r.table, err)
 	}
 	return &dto, nil
 }
 
 func (r *SaleSyncSettingsRepository) Save(ctx context.Context, settings SaleSyncSettingsDTO, actorID int64) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO ecom_sale_sync_settings (singleton_key, is_enabled, interval_minutes, created_by)
+		INSERT INTO `+r.table+` (singleton_key, is_enabled, interval_minutes, created_by)
 		VALUES (1, ?, ?, ?)
 		ON DUPLICATE KEY UPDATE
 			is_enabled = VALUES(is_enabled),
@@ -66,7 +74,7 @@ func (r *SaleSyncSettingsRepository) Save(ctx context.Context, settings SaleSync
 		return ErrSaleSyncSettingsTableMissing
 	}
 	if err != nil {
-		return fmt.Errorf("saving sales sync settings: %w", err)
+		return fmt.Errorf("saving %s: %w", r.table, err)
 	}
 	return nil
 }

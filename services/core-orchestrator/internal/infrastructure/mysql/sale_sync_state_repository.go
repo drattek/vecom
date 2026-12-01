@@ -48,17 +48,25 @@ type SaleSyncResult struct {
 
 type SaleSyncStateRepository struct {
 	db Querier
+	// table es una constante del código, nunca una entrada externa.
+	table string
 }
 
 func NewSaleSyncStateRepository(db Querier) *SaleSyncStateRepository {
-	return &SaleSyncStateRepository{db: db}
+	return &SaleSyncStateRepository{db: db, table: "ecom_sale_sync_state"}
+}
+
+// NewQuestionSyncStateRepository controla el job de preguntas (ADR 0013), cuya
+// tabla tiene las mismas columnas.
+func NewQuestionSyncStateRepository(db Querier) *SaleSyncStateRepository {
+	return &SaleSyncStateRepository{db: db, table: "ecom_question_sync_state"}
 }
 
 // Ensure crea la fila de control si no existe. floorAt solo aplica al crearla:
 // el piso queda fijo desde la primera corrida.
 func (r *SaleSyncStateRepository) Ensure(ctx context.Context, connectionID int64, floorAt time.Time) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO ecom_sale_sync_state (connection_id, floor_at) VALUES (?, ?)
+		INSERT INTO `+r.table+` (connection_id, floor_at) VALUES (?, ?)
 		ON DUPLICATE KEY UPDATE connection_id = connection_id`,
 		connectionID, floorAt,
 	)
@@ -73,7 +81,7 @@ func (r *SaleSyncStateRepository) Find(ctx context.Context, connectionID int64) 
 	var state SaleSyncStateDTO
 	err := r.db.QueryRowContext(ctx, `
 		SELECT connection_id, floor_at, cursor_at, last_started_at, last_success_at
-		FROM ecom_sale_sync_state WHERE connection_id = ?`, connectionID,
+		FROM `+r.table+` WHERE connection_id = ?`, connectionID,
 	).Scan(&state.ConnectionID, &state.FloorAt, &state.CursorAt, &state.LastStartedAt, &state.LastSuccessAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -88,7 +96,7 @@ func (r *SaleSyncStateRepository) Find(ctx context.Context, connectionID int64) 
 // simultáneas de la misma conexión, también entre réplicas.
 func (r *SaleSyncStateRepository) AcquireLock(ctx context.Context, connectionID int64, token string, now, until time.Time) (bool, error) {
 	result, err := r.db.ExecContext(ctx, `
-		UPDATE ecom_sale_sync_state
+		UPDATE `+r.table+`
 		SET lock_token = ?, locked_until = ?, last_started_at = ?
 		WHERE connection_id = ? AND (locked_until IS NULL OR locked_until < ?)`,
 		token, until, now, connectionID, now,
@@ -106,7 +114,7 @@ func (r *SaleSyncStateRepository) AcquireLock(ctx context.Context, connectionID 
 // RenewLock extiende el bloqueo; false significa que ya no es nuestro.
 func (r *SaleSyncStateRepository) RenewLock(ctx context.Context, connectionID int64, token string, until time.Time) (bool, error) {
 	if _, err := r.db.ExecContext(ctx,
-		`UPDATE ecom_sale_sync_state SET locked_until = ? WHERE connection_id = ? AND lock_token = ?`,
+		`UPDATE `+r.table+` SET locked_until = ? WHERE connection_id = ? AND lock_token = ?`,
 		until, connectionID, token,
 	); err != nil {
 		return false, fmt.Errorf("error renewing sale sync lock: %w", err)
@@ -114,7 +122,7 @@ func (r *SaleSyncStateRepository) RenewLock(ctx context.Context, connectionID in
 	// RowsAffected es 0 si el valor no cambió, así que se comprueba aparte.
 	var owned int
 	if err := r.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM ecom_sale_sync_state WHERE connection_id = ? AND lock_token = ?`,
+		`SELECT COUNT(*) FROM `+r.table+` WHERE connection_id = ? AND lock_token = ?`,
 		connectionID, token,
 	).Scan(&owned); err != nil {
 		return false, fmt.Errorf("error verifying sale sync lock: %w", err)
@@ -134,7 +142,7 @@ func (r *SaleSyncStateRepository) Finish(ctx context.Context, connectionID int64
 		lastError = &clipped
 	}
 	_, err := r.db.ExecContext(ctx, `
-		UPDATE ecom_sale_sync_state
+		UPDATE `+r.table+`
 		SET cursor_at = COALESCE(?, cursor_at), last_success_at = COALESCE(?, last_success_at),
 		    last_finished_at = ?, last_error = ?, last_saved_count = ?, last_failed_count = ?,
 		    lock_token = NULL, locked_until = NULL
@@ -165,10 +173,10 @@ func (r *SaleSyncStateRepository) ListStatus(ctx context.Context, channelCodes [
 		       COALESCE(st.last_saved_count, 0), COALESCE(st.last_failed_count, 0)
 		FROM ecom_channel_connections cc
 		JOIN ecom_channels ch ON ch.id = cc.channel_id
-		LEFT JOIN ecom_sale_sync_state st ON st.connection_id = cc.id
+		LEFT JOIN %s st ON st.connection_id = cc.id
 		WHERE UPPER(TRIM(ch.code)) IN (%s)
 		  AND ((cc.deleted_at IS NULL AND cc.status = 'active') OR st.id IS NOT NULL)
-		ORDER BY ch.name ASC, cc.name ASC`, placeholders(len(channelCodes)))
+		ORDER BY ch.name ASC, cc.name ASC`, r.table, placeholders(len(channelCodes)))
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {

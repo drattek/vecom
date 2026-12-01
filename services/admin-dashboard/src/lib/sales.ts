@@ -1,7 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { apiClient } from "@/lib/api"
-import { paginatedSalesSchema, saleDetailSchema, salesSyncStatusSchema } from "@/lib/schemas/sales"
+import { paginatedSalesSchema, saleDetailSchema } from "@/lib/schemas/sales"
+import { syncStatusSchema } from "@/lib/schemas/sync"
 
 // Hooks y etiquetas de la sección "Ventas" (ADR 0010).
 
@@ -75,7 +76,7 @@ export function useSalesSyncStatus() {
         refetchInterval: (query) => (query.state.data?.connections.some((c) => c.running) ? 5_000 : 60_000),
         queryFn: async () => {
             const response = await apiClient.get("/api/sales/sync-status")
-            return salesSyncStatusSchema.parse(response.data)
+            return syncStatusSchema.parse(response.data)
         },
     })
 }

@@ -122,28 +122,5 @@ export const saleDetailSchema = saleListItemSchema.extend({
     shippingCostOnRelatedSale: z.boolean(),
 })
 
-export const salesSyncConnectionSchema = z.object({
-    connectionId: z.number(),
-    connectionName: z.string(),
-    channelCode: z.string(),
-    channelName: z.string(),
-    active: z.boolean(),
-    running: z.boolean(),
-    initialLoadDone: z.boolean(),
-    lastStartedAt: date,
-    lastFinishedAt: date,
-    lastSuccessAt: date,
-    lastError: text,
-    lastSavedCount: z.number(),
-    lastFailedCount: z.number(),
-})
-
-export const salesSyncStatusSchema = z.object({
-    enabled: z.boolean(),
-    intervalMinutes: z.number(),
-    connections: z.array(salesSyncConnectionSchema),
-})
-
 export type SaleListItem = z.infer<typeof saleListItemSchema>
 export type SaleDetail = z.infer<typeof saleDetailSchema>
-export type SalesSyncConnection = z.infer<typeof salesSyncConnectionSchema>
