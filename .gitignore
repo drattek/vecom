@@ -19,10 +19,7 @@
 .cursor/
 .windsurf/
 .mcp.json
-CLAUDE.md
-AGENTS.md
-GEMINI.md
-AI_CONTENT_WORKFLOW.md
+CLAUDE.local.md
 .github/prompts/
 .github/hooks/
 .github/workflows/prompts/
@@ -51,6 +48,10 @@ infrastructure/psec/build/
 *.crt
 *.token
 auth.token
+
+# supabase-bridge: servicio local, fuera del repo
+services/supabase-bridge/
+infrastructure/decisions/0007-supabase-bridge-enriquecimiento-a-mysql.md
 
 # Reportes de go run ./cmd/meli-report (datos del catalogo)
 meli-diferencias-*.csv
