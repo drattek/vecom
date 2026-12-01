@@ -40,6 +40,19 @@ func (h *ImagesHandler) CreateProductImage(ctx context.Context, req CreateProduc
 	return h.client.Call(ctx, req.Credentials, "product.image", "create", params, nil)
 }
 
+// UpdateProductCover writes only the cover photo (image_1920) of an existing
+// product.template. It is a call of its own, made with the long-timeout images
+// client, so the base64 payload does not make the text write (name, category,
+// description) hit the short timeout of the regular client.
+func (h *ImagesHandler) UpdateProductCover(ctx context.Context, credentials Credentials, productTemplateID int64, imageBase64 string) error {
+	params := map[string]any{
+		"ids":  []int64{productTemplateID},
+		"vals": map[string]any{"image_1920": imageBase64},
+	}
+
+	return h.client.Call(ctx, credentials, "product.template", "write", params, nil)
+}
+
 type productImageIDRow struct {
 	ID int64 `json:"id"`
 }

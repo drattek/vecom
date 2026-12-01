@@ -209,11 +209,12 @@ func (h *ProductsHandler) CreateProduct(ctx context.Context, req CreateProductRe
 // ecom_product_dimensions correction also reaches products already synced
 // to Odoo, not just new ones, and PublicCategIDs (omitempty: left unset,
 // leaving the Odoo category untouched, when the caller has no local category
-// to resolve one from — see OdooProductSyncService.update). Image1920 (the
-// cover photo) and DescriptionEcommerce are only populated by a full resync
-// (OdooProductSyncService.Resync) — Image1920 stays omitempty since a
-// failed re-download must never blank out an existing cover, while
-// DescriptionEcommerce is sent as-is (including empty) so clearing
+// to resolve one from — see OdooProductSyncService.update). DescriptionEcommerce
+// is only populated by a full resync (OdooProductSyncService.Resync). The
+// cover photo is no longer sent here but through ImagesHandler.UpdateProductCover
+// (Image1920 stays omitempty and unused by the full resync, since the
+// base64 payload made this write time out). DescriptionEcommerce is sent
+// as-is (including empty) so clearing
 // ecom_products.description actually clears it in Odoo too.
 type UpdateProductVals struct {
 	QtyAvailable         float64 `json:"qty_available"`
