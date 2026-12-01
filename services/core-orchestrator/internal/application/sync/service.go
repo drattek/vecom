@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"time"
 
 	channelListingsApp "core-orchestrator/internal/application/channel_listings"
 	"core-orchestrator/internal/domain"
@@ -29,11 +30,13 @@ var hardcodedNissanRefreshConnectionIDs = []int64{2, 3}
 // configurable de asociar connections a la fuente ERP.
 var hardcodedErpStockRefreshConnectionIDs = []int64{1, 3}
 
-// ErpSyncObserver se entera de cómo termina cada sincronización del ERP. No
-// devuelve error: observar nunca debe afectar a la sincronización.
+// ErpSyncObserver se entera de cómo termina cada sincronización del ERP y la
+// actualización de precio y stock que le sigue. No devuelve error: observar
+// nunca debe afectar a la sincronización.
 type ErpSyncObserver interface {
 	ErpSyncCompleted(ctx context.Context, result domain.ErpSyncResult)
 	ErpSyncFailed(ctx context.Context, feed, reason string)
+	ListingRefreshFinished(ctx context.Context, result domain.ListingRefreshResult)
 }
 
 type SyncService struct {
@@ -233,13 +236,46 @@ func (s *SyncService) refreshListingsAfterErpStockSync(ctx context.Context) {
 	}
 
 	for _, connectionID := range hardcodedErpStockRefreshConnectionIDs {
+		startedAt := time.Now()
 		result, err := s.channelListings.RefreshListings(ctx, channelListingsApp.RefreshListingsInput{ConnectionID: connectionID})
+		s.listingRefreshFinished(ctx, domain.ErpFeedStock, connectionID, time.Since(startedAt), result, err)
 		if err != nil {
 			log.Printf("Stock sync: refresh de listings para connectionId=%d falló: %v", connectionID, err)
 			continue
 		}
 		log.Printf("Stock sync: refresh de listings para connectionId=%d completado (%d resultados)", connectionID, len(result.Results))
 	}
+}
+
+// listingRefreshFinished reporta cómo terminó la actualización de una conexión.
+// Con el apagado en curso no se reporta: el resultado está incompleto.
+func (s *SyncService) listingRefreshFinished(ctx context.Context, feed string, connectionID int64, duration time.Duration, result *channelListingsApp.RefreshListingsResult, refreshErr error) {
+	if s.erpObserver == nil || ctx.Err() != nil {
+		return
+	}
+	s.erpObserver.ListingRefreshFinished(ctx, summarizeListingRefresh(feed, connectionID, duration, result, refreshErr))
+}
+
+func summarizeListingRefresh(feed string, connectionID int64, duration time.Duration, result *channelListingsApp.RefreshListingsResult, refreshErr error) domain.ListingRefreshResult {
+	summary := domain.ListingRefreshResult{ConnectionID: connectionID, Feed: feed, Duration: duration}
+	if refreshErr != nil {
+		summary.Error = refreshErr.Error()
+		return summary
+	}
+	summary.Total = len(result.Results)
+	for _, outcome := range result.Results {
+		switch {
+		case outcome.Error != "":
+			summary.Failures = append(summary.Failures, domain.ListingRefreshFailure{
+				SKU: outcome.SKU, ExternalID: outcome.ExternalID, Error: outcome.Error,
+			})
+		case outcome.Updated:
+			summary.Updated++
+		default:
+			summary.Skipped++
+		}
+	}
+	return summary
 }
 
 func (s *SyncService) ProcessStockPageProcessed(ctx context.Context, event domain.PageProcessedEvent) error {
@@ -351,7 +387,9 @@ func (s *SyncService) refreshListingsAfterNissanSync(ctx context.Context) {
 	}
 
 	for _, connectionID := range hardcodedNissanRefreshConnectionIDs {
+		startedAt := time.Now()
 		result, err := s.channelListings.RefreshListings(ctx, channelListingsApp.RefreshListingsInput{ConnectionID: connectionID})
+		s.listingRefreshFinished(ctx, domain.ErpFeedNissanStock, connectionID, time.Since(startedAt), result, err)
 		if err != nil {
 			log.Printf("Nissan existencias sync: refresh de listings para connectionId=%d falló: %v", connectionID, err)
 			continue

@@ -179,6 +179,24 @@ cliente.
 - El aviso llega cuando la sincronización registra la venta, así que depende de
   su intervalo (se agregan 15 y 30 minutos en Ventas).
 
+### Reporte de la actualización automática (2026-12-01)
+
+Tipos `meli_refresh_finished` y `odoo_refresh_finished` (permisos
+`channel_listings.view` o `products_channels.view`), que se activan por
+separado. No requieren DDL.
+
+- Un reporte por conexión al terminar la actualización de precio y stock que
+  sigue a la sincronización de stock del ERP o de existencias Nissan. Una
+  conexión que está en ambas reporta dos veces; el mensaje indica el origen.
+- Incluye revisadas, actualizadas, sin cambios u omitidas, con error y
+  duración. Con más de 3 errores adjunta un CSV.
+- Si la actualización de la conexión no se puede completar, lo avisa. Si se
+  interrumpe por un apagado, no se envía nada.
+- No cubre la sincronización masiva manual ni `POST
+  /api/channel-listings/refresh`.
+- Es independiente de `publication_errors`: quien active ambos puede ver un
+  mismo error en los dos.
+
 ### Estado leído de MercadoLibre
 
 - Leer el estado no es enviar: se guarda con `ApplyMarketplaceState`, que no

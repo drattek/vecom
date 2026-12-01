@@ -13,6 +13,8 @@ const (
 	TypeMeliListingClosed   = "meli_listing_closed"
 	TypeBulkProcessFinished = "bulk_process_finished"
 	TypeNewSale             = "new_sale"
+	TypeMeliRefreshFinished = "meli_refresh_finished"
+	TypeOdooRefreshFinished = "odoo_refresh_finished"
 )
 
 // Cuándo se envía cada aviso.
@@ -67,6 +69,18 @@ var catalog = []Definition{
 		Label:       "Publicaciones cerradas por MercadoLibre",
 		Description: "Cierres definitivos con su motivo, revisados a las 0:00 y a las 12:00.",
 		Permissions: []string{"channel_listings.view", "meli_listings.view"},
+	},
+	{
+		Type: TypeMeliRefreshFinished, Group: "Publicaciones", Delivery: DeliveryAfterSync, Active: true,
+		Label:       "Actualización automática de precio y stock en MercadoLibre",
+		Description: "Reporte al terminar cada actualización que sigue a la sincronización con el ERP.",
+		Permissions: []string{"channel_listings.view", "products_channels.view"},
+	},
+	{
+		Type: TypeOdooRefreshFinished, Group: "Publicaciones", Delivery: DeliveryAfterSync, Active: true,
+		Label:       "Actualización automática de precio y stock en Odoo",
+		Description: "Reporte al terminar cada actualización que sigue a la sincronización con el ERP.",
+		Permissions: []string{"channel_listings.view", "products_channels.view"},
 	},
 	{
 		Type: TypeBulkProcessFinished, Group: "Procesos masivos", Delivery: DeliveryInstant, Active: true,
