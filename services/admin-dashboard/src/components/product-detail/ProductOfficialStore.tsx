@@ -135,8 +135,8 @@ export function ProductOfficialStore({ state }: { state: ProductOfficialStoreSta
 
             {list.length > 0 ? (
                 <p className="text-xs text-muted-foreground">
-                    La tienda elegida se usa al publicar. Algunas marcas tienen una regla fija (Omniparts siempre en su
-                    tienda, Nissan sin tienda) que ignora esta selección al crear la publicación.
+                    La tienda elegida se usa al publicar. Omniparts siempre se publica en su tienda, aunque
+                    elijas otra. Las cuentas de tipo marca exigen elegir una.
                 </p>
             ) : null}
 

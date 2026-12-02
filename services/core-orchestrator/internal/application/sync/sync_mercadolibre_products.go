@@ -1124,11 +1124,22 @@ const omnipartsBrandID int64 = 36
 // Omniparts Official Store in this deployment.
 const omnipartsOfficialStoreID int64 = 71022
 
-// Nissan no longer has an Official Store in this deployment: the store that
-// used to back Nissan-branded listings was removed on MercadoLibre's side.
-// Brand-new Nissan listings must now be created with official_store_id = null,
-// so createNewItem forces officialStoreID back to nil for this brand,
-// overriding whatever the publish request carried. See nissanBrandID.
+// Nissan has no Official Store of its own in this deployment (the one that
+// backed its listings was removed on MercadoLibre's side), so its new listings
+// go out with official_store_id = null unless the publish request names a store.
+// Accounts of type "brand" reject a listing without one, which is why an
+// explicit choice must reach MercadoLibre. See resolveOfficialStoreID.
+
+// resolveOfficialStoreID returns the Official Store a new listing goes to.
+// Omniparts is pinned to its store, overriding the request; every other brand,
+// Nissan included, keeps what the request asked for (nil = no store).
+func resolveOfficialStoreID(brandID *int64, requested *int64) *int64 {
+	if brandID != nil && *brandID == omnipartsBrandID {
+		storeID := omnipartsOfficialStoreID
+		return &storeID
+	}
+	return requested
+}
 
 // nissanOriginalSuffix is appended to the title portion of Nissan-branded
 // listings' MercadoLibre family_name — producing "<title> Original <brand>"
@@ -1453,22 +1464,11 @@ func (s *MercadoLibreProductSyncService) createNewItem(
 	}
 	log.Printf("mercadolibre upload: product %d — brand resolved: %s", product.ID, brand.Name)
 
-	// Certain brands are pinned to a specific Official Store, regardless of the
-	// official_store_id the publish request carried (nil by default). Nissan is
-	// pinned the other way: its Official Store no longer exists, so its listings
-	// must always go out with official_store_id = null even if the request
-	// carried a value. Any other brand keeps the request's value (nil = no
-	// store). See omnipartsBrandID / omnipartsOfficialStoreID and nissanBrandID.
-	if product.BrandID != nil {
-		switch *product.BrandID {
-		case omnipartsBrandID:
-			storeID := omnipartsOfficialStoreID
-			officialStoreID = &storeID
-			log.Printf("mercadolibre upload: product %d — brand is Omniparts, forcing official_store_id=%d", product.ID, omnipartsOfficialStoreID)
-		case nissanBrandID:
-			officialStoreID = nil
-			log.Printf("mercadolibre upload: product %d — brand is Nissan, forcing official_store_id=null (no Official Store)", product.ID)
-		}
+	officialStoreID = resolveOfficialStoreID(product.BrandID, officialStoreID)
+	if officialStoreID != nil {
+		log.Printf("mercadolibre upload: product %d — official_store_id=%d", product.ID, *officialStoreID)
+	} else {
+		log.Printf("mercadolibre upload: product %d — no official store", product.ID)
 	}
 
 	log.Printf("mercadolibre upload: product %d — loading images (source product %d)", product.ID, imageSourceProductID)
