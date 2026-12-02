@@ -97,7 +97,7 @@ func (h *ItemsHandler) GetItemsBrief(ctx context.Context, accessToken string, ex
 	if len(externalIDs) == 0 {
 		return nil, nil
 	}
-	entries, err := h.getItemsBulk(ctx, accessToken, externalIDs, []string{"id", "title", "permalink"}, "item brief")
+	entries, err := h.getItemsBulk(ctx, accessToken, externalIDs, "item brief")
 	if err != nil {
 		return nil, err
 	}

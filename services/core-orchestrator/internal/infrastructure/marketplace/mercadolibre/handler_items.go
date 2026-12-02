@@ -569,7 +569,7 @@ func (h *ItemsHandler) GetItemsStatus(ctx context.Context, accessToken string, e
 		}
 		batch := externalIDs[start:end]
 
-		entries, err := h.getItemsBulk(ctx, accessToken, batch, nil, "items status")
+		entries, err := h.getItemsBulk(ctx, accessToken, batch, "items status")
 		if err != nil {
 			return nil, err
 		}
@@ -971,19 +971,16 @@ type ItemSummary struct {
 	AvailableQuantity int     `json:"available_quantity"`
 }
 
-// GetItemsSummary fetches just id/price/available_quantity for a single
-// batch of up to MaxItemsBatchSize ids via one GET /items/bulk call,
-// restricting the response to those three fields (the "attributes" query
-// param here selects which fields the bulk read returns, unrelated to an
-// item's own custom attributes) to keep an account-wide scan cheap. Callers
-// with more than MaxItemsBatchSize ids must chunk and call this once per
-// batch themselves — see sync.MercadoLibreListingsAuditService, which
-// deliberately re-validates token freshness between batches on a
-// potentially long account-wide scan rather than trusting one token to
-// outlive the whole run. ids MercadoLibre couldn't resolve (status_code != 200) are
-// silently omitted, same as GetItemsStatus.
+// GetItemsSummary reads id/price/available_quantity for a single batch of up to
+// MaxItemsBatchSize ids via one GET /items/bulk call. Callers with more than
+// MaxItemsBatchSize ids must chunk and call this once per batch themselves —
+// see sync.MercadoLibreListingsAuditService, which deliberately re-validates
+// token freshness between batches on a potentially long account-wide scan
+// rather than trusting one token to outlive the whole run. ids MercadoLibre
+// couldn't resolve (status_code != 200) are silently omitted, same as
+// GetItemsStatus.
 func (h *ItemsHandler) GetItemsSummary(ctx context.Context, accessToken string, externalIDs []string) ([]ItemSummary, error) {
-	entries, err := h.getItemsBulk(ctx, accessToken, externalIDs, []string{"id", "price", "available_quantity"}, "items summary")
+	entries, err := h.getItemsBulk(ctx, accessToken, externalIDs, "items summary")
 	if err != nil {
 		return nil, err
 	}
@@ -1003,12 +1000,6 @@ func (h *ItemsHandler) GetItemsSummary(ctx context.Context, accessToken string, 
 	return summaries, nil
 }
 
-// mercadoLibreItemDetailFields restricts GetItemsDetail's bulk response
-// to exactly what sync.MercadoLibreListingsAuditService needs — avoids
-// pulling every other (often heavy) item field, e.g. description or
-// variations, for a batch call.
-const mercadoLibreItemDetailFields = "id,title,price,available_quantity,category_id,domain_id,tags,user_product_id,attributes,seller_custom_field,catalog_product_id"
-
 // GetItemsDetail fetches full ItemDetail for a single batch of up to
 // MaxItemsBatchSize ids via one GET /items/bulk call — meant to be called
 // only for the (usually much smaller) subset of ids GetItemsSummary already
@@ -1017,7 +1008,7 @@ const mercadoLibreItemDetailFields = "id,title,price,available_quantity,category
 // themselves, same contract as GetItemsSummary. ids MercadoLibre couldn't
 // resolve (status_code != 200) are silently omitted, same as GetItemsStatus.
 func (h *ItemsHandler) GetItemsDetail(ctx context.Context, accessToken string, externalIDs []string) ([]ItemDetail, error) {
-	entries, err := h.getItemsBulk(ctx, accessToken, externalIDs, strings.Split(mercadoLibreItemDetailFields, ","), "items detail")
+	entries, err := h.getItemsBulk(ctx, accessToken, externalIDs, "items detail")
 	if err != nil {
 		return nil, err
 	}

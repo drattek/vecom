@@ -74,7 +74,7 @@ func (h *ItemsHandler) GetItemsOfficialStore(ctx context.Context, accessToken st
 	for start := 0; start < len(externalIDs); start += MaxItemsBatchSize {
 		end := min(start+MaxItemsBatchSize, len(externalIDs))
 
-		entries, err := h.getItemsBulk(ctx, accessToken, externalIDs[start:end], []string{"id", "official_store_id"}, "items official store")
+		entries, err := h.getItemsBulk(ctx, accessToken, externalIDs[start:end], "items official store")
 		if err != nil {
 			return nil, err
 		}

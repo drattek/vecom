@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 )
 
@@ -39,15 +38,13 @@ func TestItemsAreReadThroughBulkAndFailedOnesSkipped(t *testing.T) {
 		t.Fatalf("details=%+v err=%v", details, err)
 	}
 
-	if len(requests) != 3 || requests[0] != "/items/bulk?ids=MLM1,MLM2" {
+	// Sin attributes: filtrar campos hace que MercadoLibre omita status_code.
+	if len(requests) != 3 {
 		t.Fatalf("requests = %q", requests)
 	}
-	if want := "/items/bulk?ids=MLM1,MLM2&attributes=body.id,body.price,body.available_quantity"; requests[1] != want {
-		t.Errorf("summary request = %q, want %q", requests[1], want)
-	}
-	for _, field := range strings.Split(mercadoLibreItemDetailFields, ",") {
-		if !strings.Contains(requests[2], "body."+field) {
-			t.Errorf("detail request %q lacks body.%s", requests[2], field)
+	for _, request := range requests {
+		if request != "/items/bulk?ids=MLM1,MLM2" {
+			t.Errorf("request = %q", request)
 		}
 	}
 }

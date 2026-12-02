@@ -19,17 +19,15 @@ type bulkItemEntry struct {
 
 // getItemsBulk calls GET /items/bulk for at most MaxItemsBatchSize ids. It
 // replaces the GET /items?ids= multiget, which MercadoLibre rejects with 403
-// ResourceDeprecated. fields restricts what each body carries (all of it when
-// empty). what names the caller in error messages.
+// ResourceDeprecated. what names the caller in error messages.
+//
+// It never sends the attributes parameter: on /items/bulk it filters the whole
+// entry, so selecting body fields drops the per-item status_code.
 //
 // An entry without status_code is an error rather than a skipped item: an
 // unexpected response shape must not pass for "none of these items exist".
-func (h *ItemsHandler) getItemsBulk(ctx context.Context, accessToken string, externalIDs, fields []string, what string) ([]bulkItemEntry, error) {
+func (h *ItemsHandler) getItemsBulk(ctx context.Context, accessToken string, externalIDs []string, what string) ([]bulkItemEntry, error) {
 	requestURL := fmt.Sprintf("%s/items/bulk?ids=%s", h.client.baseURL, strings.Join(externalIDs, ","))
-	if len(fields) > 0 {
-		// /items/bulk selects fields through their path inside each element.
-		requestURL += "&attributes=body." + strings.Join(fields, ",body.")
-	}
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
 	if err != nil {
