@@ -157,6 +157,8 @@ func writeOfficialStoresError(w http.ResponseWriter, connectionID int64, err err
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 	default:
 		log.Printf("meli official stores (connection %d): %v", connectionID, err)
-		writeJSONError(w, http.StatusBadGateway, "no se pudo completar la operación de tiendas oficiales: "+err.Error())
+		// 500 y no 502: un proxy intermedio puede reemplazar el cuerpo de un 502
+		// por su propia página y ocultar la causa en la pantalla.
+		writeJSONError(w, http.StatusInternalServerError, "no se pudo completar la operación de tiendas oficiales: "+err.Error())
 	}
 }
