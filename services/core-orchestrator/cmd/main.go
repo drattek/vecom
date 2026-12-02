@@ -27,6 +27,7 @@ import (
 	channelListingsApp "core-orchestrator/internal/application/channel_listings"
 	meliBulkImportApp "core-orchestrator/internal/application/meli_bulk_import"
 	meliListingImportApp "core-orchestrator/internal/application/meli_listing_import"
+	meliOfficialStoresApp "core-orchestrator/internal/application/meli_official_stores"
 	reportsApp "core-orchestrator/internal/application/reports"
 	dashboardApp "core-orchestrator/internal/application/dashboard"
 	channelsService "core-orchestrator/internal/application/channels"
@@ -833,6 +834,17 @@ func main() {
 		redisInfra.NewOAuthStateStore(redisClient),
 	))
 
+	// Tiendas oficiales de MercadoLibre: consulta y asignación por lotes.
+	meliOfficialStoresHandler := httpHandler.NewMeliOfficialStoresHandler(meliOfficialStoresApp.NewService(
+		mercadoLibreTokenService,
+		mercadoLibreInfra.NewUsersHandler(mercadoLibreInfra.NewClient(nil, "", mercadoLibreRateLimiter)),
+		mercadoLibreInfra.NewItemsHandler(mercadoLibreInfra.NewClient(nil, "", mercadoLibreRateLimiter)),
+		mysqlRepos.ChannelConnectionRepository,
+		mysqlRepos.ChannelRepository,
+		mysqlRepos.ChannelProductMapRepository,
+		mysqlInfra.NewChannelListingEventsRepository(db),
+	))
+
 	// Create router and start server.
 	router := api.NewRouter(
 		productHandler, storageDiskHandler, fileHandler, channelHandler, channelConnectionHandler,
@@ -866,6 +878,7 @@ func main() {
 		questionsHandler,
 		mercadoLibreOAuthHandler,
 		notificationHandler,
+		meliOfficialStoresHandler,
 	)
 
 	server := &http.Server{

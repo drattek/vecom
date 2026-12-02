@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { ExternalLinkIcon, HistoryIcon, SearchIcon } from "lucide-react"
 
+import { useAuth } from "@/auth/AuthContext"
 import { TablePagination } from "@/components/TablePagination"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,6 +18,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { apiClient } from "@/lib/api"
+import { OFFICIAL_STORE_BATCH_LIMIT, useListingStores, useOfficialStores } from "@/lib/meli-official-stores"
 import { paginatedChannelConnectionsResponseSchema } from "@/lib/schemas/channel-connections"
 import {
     listingHistoryResponseSchema,
@@ -25,6 +27,8 @@ import {
     type ListingState,
     type ListingViewRow,
 } from "@/lib/schemas/channel-listings-view"
+import { ANY_STORE, OfficialStoreFilter } from "@/pages/meli/OfficialStoreFilter"
+import { OfficialStorePanel } from "@/pages/meli/OfficialStorePanel"
 
 const MELI_CHANNEL_CODE = "MERCADOLIBRE"
 const ALL = "all"
@@ -67,6 +71,11 @@ function meliPermalink(externalId?: string | null): string | null {
     return `https://articulo.mercadolibre.com.mx/${m[1]}-${m[2]}`
 }
 
+/** Publicación viva en MercadoLibre: la única que puede cambiar de tienda oficial. */
+function isPublication(row: ListingViewRow): boolean {
+    return row.kind === "listing" && Boolean(row.externalId) && row.state !== "closed"
+}
+
 function StateBadge({ state }: { state: ListingState }) {
     const info = STATE_BY_KEY[state]
     return (
@@ -84,6 +93,12 @@ export function MeliListingsPage() {
     const [offset, setOffset] = useState(0)
     const [pageSize, setPageSize] = useState(50)
     const [historyRow, setHistoryRow] = useState<ListingViewRow | null>(null)
+    const [selected, setSelected] = useState<Map<number, ListingViewRow>>(new Map())
+    const [targetStoreId, setTargetStoreId] = useState("")
+    const [assigning, setAssigning] = useState(false)
+    const [storeFilter, setStoreFilter] = useState(ANY_STORE)
+    const [readingStores, setReadingStores] = useState(false)
+    const { can } = useAuth()
 
     const connections = useQuery({
         queryKey: ["channel-connections", "meli-filter"],
@@ -97,7 +112,7 @@ export function MeliListingsPage() {
     })
 
     const listings = useQuery({
-        queryKey: ["meli-listings", connectionId, state, withError, search, offset, pageSize],
+        queryKey: ["meli-listings", connectionId, state, withError, search, storeFilter, offset, pageSize],
         placeholderData: keepPreviousData,
         queryFn: async () => {
             const response = await apiClient.get("/api/channel-listings", {
@@ -107,6 +122,7 @@ export function MeliListingsPage() {
                     state: state || undefined,
                     withError: withError || undefined,
                     search: search.trim() || undefined,
+                    officialStore: storeFilter === ANY_STORE ? undefined : storeFilter,
                     offset,
                     pageSize,
                 },
@@ -123,6 +139,43 @@ export function MeliListingsPage() {
     const counts = listings.data?.stateCounts ?? {}
     const totalAll = Object.values(counts).reduce((a, b) => a + b, 0)
     const rows = listings.data?.listings ?? []
+
+    // Las tiendas oficiales son de cada cuenta: requieren elegir una conexión.
+    const storeConnectionId = connectionId === ALL ? null : Number(connectionId)
+    const stores = useOfficialStores(storeConnectionId)
+    const listingStores = useListingStores(
+        storeConnectionId,
+        rows.filter(isPublication).map((r) => r.id),
+    )
+    const selectable = storeConnectionId !== null && (stores.data?.length ?? 0) > 0 && can("channel_listings.resync")
+    const columns = 9 + (storeConnectionId !== null ? 1 : 0) + (selectable ? 1 : 0)
+
+    // "Seleccionar página" no gasta cupo del lote en lo que ya está en la tienda destino.
+    const pageCandidates = rows.filter(
+        (r) => isPublication(r) && String(listingStores.data?.get(r.id)?.officialStoreId) !== targetStoreId,
+    )
+    const pageSelected = pageCandidates.length > 0 && pageCandidates.every((r) => selected.has(r.id))
+
+    function setRowsSelected(targets: ListingViewRow[], checked: boolean) {
+        setSelected((prev) => {
+            const next = new Map(prev)
+            for (const row of targets) {
+                if (!checked) next.delete(row.id)
+                else if (next.size < OFFICIAL_STORE_BATCH_LIMIT) next.set(row.id, row)
+            }
+            return next
+        })
+    }
+
+    function storeLabel(row: ListingViewRow): string {
+        if (!isPublication(row)) return "-"
+        if (listingStores.isError) return "No disponible"
+        const info = listingStores.data?.get(row.id)
+        if (!info) return listingStores.isFetching ? "..." : "-"
+        if (!info.known) return "Sin dato"
+        if (info.officialStoreId == null) return "Sin tienda"
+        return stores.data?.find((s) => s.id === info.officialStoreId)?.name ?? `#${info.officialStoreId}`
+    }
 
     function pickState(next: ListingState | "") {
         setState((prev) => (prev === next ? "" : next))
@@ -178,8 +231,12 @@ export function MeliListingsPage() {
                     onValueChange={(value) => {
                         setConnectionId(value ?? ALL)
                         setOffset(0)
+                        setSelected(new Map())
+                        setTargetStoreId("")
+                        setStoreFilter(ANY_STORE)
                     }}
                     items={connectionItems}
+                    disabled={assigning || readingStores}
                 >
                     <SelectTrigger className="w-56" aria-label="Filtrar por conexión">
                         <SelectValue />
@@ -214,12 +271,65 @@ export function MeliListingsPage() {
                 </p>
             ) : null}
 
+            {storeConnectionId !== null ? (
+                <OfficialStoreFilter
+                    key={`filter-${storeConnectionId}`}
+                    connectionId={storeConnectionId}
+                    value={storeFilter}
+                    onChange={(value) => {
+                        setStoreFilter(value)
+                        setOffset(0)
+                    }}
+                    reading={readingStores}
+                    onReadingChange={setReadingStores}
+                />
+            ) : null}
+
+            {storeConnectionId !== null ? (
+                <OfficialStorePanel
+                    key={storeConnectionId}
+                    connectionId={storeConnectionId}
+                    targetStoreId={targetStoreId}
+                    onTargetStoreChange={setTargetStoreId}
+                    selected={selected}
+                    onRemoveSelected={(ids) =>
+                        setSelected((prev) => new Map([...prev].filter(([id]) => !ids.includes(id))))
+                    }
+                    running={assigning}
+                    onRunningChange={(running) => {
+                        setAssigning(running)
+                        // Lo asignado puede salir del filtro: volver al inicio muestra el siguiente lote.
+                        if (!running && storeFilter !== ANY_STORE) setOffset(0)
+                    }}
+                />
+            ) : (
+                <p className="mt-2 text-xs text-muted-foreground">
+                    Elige una conexión para ver sus tiendas oficiales y asignarlas por lotes.
+                </p>
+            )}
+
             <Table containerClassName="mt-3 min-h-0 flex-1 overflow-auto">
                 <TableHeader>
                     <TableRow>
+                        {selectable ? (
+                            <TableHead className="w-8">
+                                <input
+                                    type="checkbox"
+                                    className="size-4"
+                                    aria-label="Seleccionar las publicaciones de esta página"
+                                    title={`Seleccionar esta página (máximo ${OFFICIAL_STORE_BATCH_LIMIT} por lote)`}
+                                    checked={pageSelected}
+                                    disabled={assigning || pageCandidates.length === 0}
+                                    onChange={(e) =>
+                                        setRowsSelected(e.target.checked ? pageCandidates : rows, e.target.checked)
+                                    }
+                                />
+                            </TableHead>
+                        ) : null}
                         <TableHead>SKU</TableHead>
                         <TableHead>Producto / título</TableHead>
                         <TableHead>Conexión</TableHead>
+                        {storeConnectionId !== null ? <TableHead>Tienda oficial</TableHead> : null}
                         <TableHead>Publicación</TableHead>
                         <TableHead>Estado</TableHead>
                         <TableHead>Error</TableHead>
@@ -231,14 +341,14 @@ export function MeliListingsPage() {
                 <TableBody>
                     {listings.isLoading && rows.length === 0 ? (
                         <TableRow>
-                            <TableCell colSpan={9} className="text-center text-muted-foreground">
+                            <TableCell colSpan={columns} className="text-center text-muted-foreground">
                                 Cargando publicaciones...
                             </TableCell>
                         </TableRow>
                     ) : null}
                     {!listings.isLoading && rows.length === 0 ? (
                         <TableRow>
-                            <TableCell colSpan={9} className="text-center text-muted-foreground">
+                            <TableCell colSpan={columns} className="text-center text-muted-foreground">
                                 No hay publicaciones con estos filtros.
                             </TableCell>
                         </TableRow>
@@ -251,6 +361,23 @@ export function MeliListingsPage() {
                                 className="cursor-pointer"
                                 onClick={() => setHistoryRow(row)}
                             >
+                                {selectable ? (
+                                    <TableCell onClick={(e) => e.stopPropagation()}>
+                                        {isPublication(row) ? (
+                                            <input
+                                                type="checkbox"
+                                                className="size-4"
+                                                aria-label={`Seleccionar ${row.sku} ${row.externalId}`}
+                                                checked={selected.has(row.id)}
+                                                disabled={
+                                                    assigning ||
+                                                    (!selected.has(row.id) && selected.size >= OFFICIAL_STORE_BATCH_LIMIT)
+                                                }
+                                                onChange={(e) => setRowsSelected([row], e.target.checked)}
+                                            />
+                                        ) : null}
+                                    </TableCell>
+                                ) : null}
                                 <TableCell className="font-mono text-xs">
                                     <Link
                                         to={`/products/${row.productId}`}
@@ -266,6 +393,9 @@ export function MeliListingsPage() {
                                     </div>
                                 </TableCell>
                                 <TableCell className="whitespace-nowrap">{row.connectionName}</TableCell>
+                                {storeConnectionId !== null ? (
+                                    <TableCell className="whitespace-nowrap text-xs">{storeLabel(row)}</TableCell>
+                                ) : null}
                                 <TableCell className="whitespace-nowrap">
                                     {link ? (
                                         <a

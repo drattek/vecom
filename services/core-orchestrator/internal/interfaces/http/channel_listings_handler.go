@@ -416,14 +416,23 @@ func (h *ChannelListingsHandler) ListListings(w http.ResponseWriter, r *http.Req
 	pageSize, _ := strconv.Atoi(q.Get("pageSize"))
 	withError := q.Get("withError") == "true" || q.Get("withError") == "1"
 
+	officialStore := strings.TrimSpace(q.Get("officialStore"))
+	if officialStore != "" && officialStore != mysqlInfra.OfficialStoreNone && officialStore != mysqlInfra.OfficialStoreUnread {
+		if id, err := strconv.ParseInt(officialStore, 10, 64); err != nil || id <= 0 {
+			writeJSONError(w, http.StatusBadRequest, "officialStore inválido")
+			return
+		}
+	}
+
 	result, err := h.service.ListListingsView(r.Context(), mysqlInfra.ListingViewFilter{
-		ChannelCode:  channelCode,
-		ConnectionID: connectionID,
-		State:        strings.TrimSpace(q.Get("state")),
-		WithError:    withError,
-		Search:       q.Get("search"),
-		Offset:       offset,
-		PageSize:     pageSize,
+		ChannelCode:   channelCode,
+		ConnectionID:  connectionID,
+		State:         strings.TrimSpace(q.Get("state")),
+		WithError:     withError,
+		Search:        q.Get("search"),
+		Offset:        offset,
+		PageSize:      pageSize,
+		OfficialStore: officialStore,
 	})
 	if err != nil {
 		log.Printf("channel listings view: %v", err)

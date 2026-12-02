@@ -173,6 +173,35 @@ func (r *ChannelProductMapRepository) FindAllByConnectionID(ctx context.Context,
 	return scanChannelProductMapRows(rows)
 }
 
+// FindByConnectionAndIDs returns the connection's rows among ids; ids belonging
+// to another connection (or deleted) are simply absent from the result.
+func (r *ChannelProductMapRepository) FindByConnectionAndIDs(ctx context.Context, connectionID int64, ids []int64) ([]ChannelProductMapDTO, error) {
+	if len(ids) == 0 {
+		return []ChannelProductMapDTO{}, nil
+	}
+
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, connectionID)
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	query := `
+		SELECT ` + channelProductMapColumns + `
+		FROM ecom_channel_product_map
+		WHERE connection_id = ? AND deleted_at IS NULL
+		  AND id IN (?` + strings.Repeat(", ?", len(ids)-1) + `)
+		ORDER BY id ASC
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("error querying channel product map rows of connection %d: %w", connectionID, err)
+	}
+	defer rows.Close()
+
+	return scanChannelProductMapRows(rows)
+}
+
 // ChannelSyncSummaryDTO is the dashboard summary shown on a channel's main
 // page (before a specific connection is picked) — aggregated across every
 // one of the channel's connections, not just one.

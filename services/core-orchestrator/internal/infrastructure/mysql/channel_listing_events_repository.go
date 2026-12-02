@@ -75,6 +75,33 @@ type ListingViewFilter struct {
 	Search       string
 	Offset       int
 	PageSize     int
+	// OfficialStore narrows to live publications by the Official Store last read
+	// from MercadoLibre: OfficialStoreNone, OfficialStoreUnread or a store id.
+	OfficialStore string
+}
+
+// Special values of ListingViewFilter.OfficialStore.
+const (
+	OfficialStoreNone   = "none"
+	OfficialStoreUnread = "unread"
+)
+
+// officialStoreCondition turns ListingViewFilter.OfficialStore into a condition
+// on the view's rows. It is only added when filtering, so the view doesn't
+// depend on the official_store_* columns otherwise.
+func officialStoreCondition(value string) (string, []any) {
+	condition := "NOT (m.official_store_external_id <=> m.external_id)"
+	var args []any
+	switch value {
+	case OfficialStoreUnread:
+	case OfficialStoreNone:
+		condition = "m.official_store_external_id = m.external_id AND m.official_store_id IS NULL"
+	default:
+		condition = "m.official_store_external_id = m.external_id AND m.official_store_id = ?"
+		args = append(args, value)
+	}
+	return `(x.kind = 'listing' AND x.state <> 'closed' AND x.external_id <> '' AND EXISTS (
+		SELECT 1 FROM ecom_channel_product_map m WHERE m.id = x.id AND ` + condition + `))`, args
 }
 
 // ListingViewRow is one line of the "Publicaciones" screen: either a real
@@ -283,6 +310,11 @@ func (r *ChannelListingEventsRepository) FindListingsView(ctx context.Context, f
 		like := "%" + s + "%"
 		baseWhere = append(baseWhere, "(x.sku LIKE ? OR x.product_name LIKE ? OR x.external_id LIKE ? OR x.listing_title LIKE ?)")
 		baseArgs = append(baseArgs, like, like, like, like)
+	}
+	if f.OfficialStore != "" {
+		condition, args := officialStoreCondition(f.OfficialStore)
+		baseWhere = append(baseWhere, condition)
+		baseArgs = append(baseArgs, args...)
 	}
 
 	countsQuery := `SELECT x.state, COUNT(*), SUM(x.last_error IS NOT NULL) FROM (` + listingViewSource + `) x WHERE ` +

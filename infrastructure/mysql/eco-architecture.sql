@@ -676,6 +676,11 @@ create table ecom_channel_product_map (
     status enum('pending', 'synced', 'error', 'under_review', 'paused', 'closed') not null default 'pending',
     last_synced_at timestamp default null,
     last_error text default null,
+    -- copia de la tienda oficial leída en MercadoLibre; vigente solo si
+    -- official_store_external_id = external_id (official_store_id null = sin tienda)
+    official_store_id bigint unsigned default null,
+    official_store_external_id varchar(100) default null,
+    official_store_checked_at timestamp null default null,
     created_by bigint unsigned not null ,
     updated_by bigint unsigned default null,
     created_at timestamp default current_timestamp,

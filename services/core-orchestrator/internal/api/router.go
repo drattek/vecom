@@ -83,6 +83,7 @@ func NewRouter(
 	questionsHandler *httpHandler.QuestionsHandler,
 	mercadoLibreOAuthHandler *httpHandler.MercadoLibreOAuthHandler,
 	notificationHandler *httpHandler.NotificationHandler,
+	meliOfficialStoresHandler *httpHandler.MeliOfficialStoresHandler,
 ) http.Handler {
 
 	r := chi.NewRouter()
@@ -434,6 +435,15 @@ func NewRouter(
 		// Respaldos automáticos de esa configuración y su restauración.
 		protected.Get("/api/channel-connections/{id}/mercadolibre/backups", mercadoLibreOAuthHandler.Backups)
 		protected.Post("/api/channel-connections/{id}/mercadolibre/backups/{backupId}/restore", mercadoLibreOAuthHandler.Restore)
+
+		// Tiendas oficiales de la cuenta, tienda actual de cada publicación y
+		// asignación por lotes.
+		protected.Get("/api/channel-connections/{id}/mercadolibre/official-stores", meliOfficialStoresHandler.ListStores)
+		protected.Get("/api/channel-connections/{id}/mercadolibre/official-stores/listings", meliOfficialStoresHandler.ListingStores)
+		protected.Post("/api/channel-connections/{id}/mercadolibre/official-stores/assign", meliOfficialStoresHandler.Assign)
+		// Lectura por bloques de la tienda de cada publicación, para el filtro.
+		protected.Get("/api/channel-connections/{id}/mercadolibre/official-stores/read-status", meliOfficialStoresHandler.ReadStatus)
+		protected.Post("/api/channel-connections/{id}/mercadolibre/official-stores/read", meliOfficialStoresHandler.ReadBatch)
 
 		// Channel Parameters endpoints
 		protected.Get("/api/channel-parameters", channelParametersHandler.GetParameters)
