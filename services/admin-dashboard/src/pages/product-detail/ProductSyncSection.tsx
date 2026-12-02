@@ -1,5 +1,6 @@
 import { ImportMeliListingDialog } from "@/components/product-detail/ImportMeliListingDialog"
 import { Can } from "@/auth/Can"
+import { ProductOfficialStore } from "@/components/product-detail/ProductOfficialStore"
 import { Badge, Field, FieldError, SectionCard, SectionState } from "@/components/product-detail/ProductDetailPrimitives"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -14,6 +15,7 @@ import {
     useResyncChannelListing,
     useSyncChannelCompatibilities,
 } from "@/lib/product-detail"
+import { useProductOfficialStore } from "@/lib/product-official-store"
 import {
     productGeneralSchema,
     productSyncSectionSchema,
@@ -143,6 +145,8 @@ function ConnectionCard({
     // la sección se refresca y la tarjeta deja de mostrar el botón, pero el
     // resumen de pasos debe seguir visible hasta que el usuario lo cierre.
     const [importOpen, setImportOpen] = useState(false)
+    const officialStore = useProductOfficialStore(isMercadoLibre ? connection.connectionId : null, activeListings)
+    const { publishStoreId } = officialStore
 
     return (
         <SectionCard
@@ -153,12 +157,14 @@ function ConnectionCard({
                     : `${environmentLabel} · publicación única`
             }
         >
+            <ProductOfficialStore state={officialStore} />
             {!hasActiveRows ? (
                 <div className="flex flex-col items-center">
                     <PublishGate
                         productId={productId}
                         sku={sku}
                         connectionId={connection.connectionId}
+                        officialStoreId={publishStoreId}
                         message={
                             closedListings.length > 0
                                 ? "La publicación anterior quedó cerrada (closed) en el marketplace y no se puede recuperar. Vuelve a publicar para crear una nueva."
@@ -191,6 +197,7 @@ function ConnectionCard({
                             productId={productId}
                             sku={sku}
                             connectionId={connection.connectionId}
+                            officialStoreId={publishStoreId}
                             buttonLabel="Publicar publicaciones nuevas"
                             compact
                         />
@@ -203,6 +210,7 @@ function ConnectionCard({
                             productId={productId}
                             sku={sku}
                             connectionId={connection.connectionId}
+                            officialStoreId={publishStoreId}
                             listings={activeListings}
                         />
 </Can>
@@ -217,6 +225,7 @@ function ConnectionCard({
                             productId={productId}
                             sku={sku}
                             connectionId={connection.connectionId}
+                            officialStoreId={publishStoreId}
                             listings={closedListings}
                         />
                     ) : null}
@@ -248,6 +257,7 @@ function PublishGate({
     productId,
     sku,
     connectionId,
+    officialStoreId,
     message,
     buttonLabel,
     variant = "default",
@@ -256,6 +266,7 @@ function PublishGate({
     productId?: string
     sku?: string
     connectionId: number
+    officialStoreId?: number
     message?: string
     buttonLabel: string
     variant?: "default" | "outline"
@@ -311,6 +322,7 @@ function PublishGate({
                         productId={productId}
                         sku={sku}
                         connectionId={connectionId}
+                        officialStoreId={officialStoreId}
                         label={buttonLabel}
                         variant={variant}
                         disabled={!canPublish}
@@ -332,11 +344,13 @@ function ClosedListingsNotice({
     productId,
     sku,
     connectionId,
+    officialStoreId,
     listings,
 }: {
     productId?: string
     sku?: string
     connectionId: number
+    officialStoreId?: number
     listings: SyncListing[]
 }) {
     return (
@@ -360,6 +374,7 @@ function ClosedListingsNotice({
                 productId={productId}
                 sku={sku}
                 connectionId={connectionId}
+                officialStoreId={officialStoreId}
                 buttonLabel="Volver a publicar"
                 variant="outline"
                 compact
@@ -377,6 +392,7 @@ function PublishButton({
     productId,
     sku,
     connectionId,
+    officialStoreId,
     label,
     variant = "default",
     disabled = false,
@@ -384,6 +400,7 @@ function PublishButton({
     productId?: string
     sku?: string
     connectionId: number
+    officialStoreId?: number
     label: string
     variant?: "default" | "outline"
     disabled?: boolean
@@ -399,7 +416,7 @@ function PublishButton({
         setOutcomes(null)
         setErrorMessage(null)
         mutation.mutate(
-            { connectionId, sku },
+            { connectionId, sku, officialStoreId },
             {
                 onSuccess: (result) => setOutcomes(result.results),
                 onError: (error) => setErrorMessage(getServerErrorMessage(error, "No se pudo publicar el producto.")),
@@ -431,11 +448,13 @@ function ResyncButton({
     productId,
     sku,
     connectionId,
+    officialStoreId,
     listings,
 }: {
     productId?: string
     sku?: string
     connectionId: number
+    officialStoreId?: number
     listings: SyncListing[]
 }) {
     const resyncMutation = useResyncChannelListing(productId)
@@ -507,7 +526,7 @@ function ResyncButton({
                 )
             }
 
-            const published = await publishMutation.mutateAsync({ connectionId, sku })
+            const published = await publishMutation.mutateAsync({ connectionId, sku, officialStoreId })
             for (const result of published.results) {
                 lines.push(
                     result.error

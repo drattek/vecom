@@ -291,8 +291,10 @@ func buildRoutePermissions() httpHandler.RoutePolicy {
 	set("POST", "/api/channel-listings/compatibilities", "channel_listings.resync")
 	set("POST", "/api/channel-listings/compatibilities/enqueue", "channel_listings.resync")
 	set("POST", "/api/channel-listings/close", "channel_listings.close")
-	set("GET", "/api/channel-connections/{id}/mercadolibre/official-stores", listingReaders...)
-	set("GET", "/api/channel-connections/{id}/mercadolibre/official-stores/listings", listingReaders...)
+	// También las usa la pestaña Sincronización del detalle de producto.
+	storeReaders := append([]string{"product_sync.view"}, listingReaders...)
+	set("GET", "/api/channel-connections/{id}/mercadolibre/official-stores", storeReaders...)
+	set("GET", "/api/channel-connections/{id}/mercadolibre/official-stores/listings", storeReaders...)
 	set("POST", "/api/channel-connections/{id}/mercadolibre/official-stores/assign", "channel_listings.resync")
 	set("GET", "/api/channel-connections/{id}/mercadolibre/official-stores/read-status", listingReaders...)
 	set("POST", "/api/channel-connections/{id}/mercadolibre/official-stores/read", "channel_listings.resync")

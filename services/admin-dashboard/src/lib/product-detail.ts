@@ -214,10 +214,11 @@ const PUBLISH_PRODUCT_TIMEOUT_MS = 1_200_000
 export function usePublishChannelListing(productId: string | undefined) {
     const queryClient = useQueryClient()
     return useMutation({
-        mutationFn: async (input: { connectionId: number; sku: string }) => {
+        // officialStoreId solo aplica a MercadoLibre; sin él se publica sin tienda oficial.
+        mutationFn: async (input: { connectionId: number; sku: string; officialStoreId?: number }) => {
             const response = await apiClient.post(
                 "/api/channel-listings/publish",
-                { connectionId: input.connectionId, skus: [input.sku] },
+                { connectionId: input.connectionId, skus: [input.sku], officialStoreId: input.officialStoreId },
                 { timeout: PUBLISH_PRODUCT_TIMEOUT_MS },
             )
             return createListingsResultSchema.parse(response.data)
