@@ -150,3 +150,57 @@ func TestRemoveItemOfficialStoreSendsExplicitNull(t *testing.T) {
 		t.Errorf("%s %s", method, body)
 	}
 }
+
+// Un vendedor fuera de User Products rechaza family_name y exige title: la
+// creación se reintenta una sola vez con el mismo nombre como title.
+func TestCreateItemRetriesWithTitle(t *testing.T) {
+	const rejection = `{"cause":[{"code":"body.required_fields","message":"The body does not contains some or none of the following properties [title]"},{"code":"body.invalid_fields","message":"The field family name is invalid"}],"message":"body.required_fields","status":400}`
+	var bodies []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		bodies = append(bodies, body)
+		if _, ok := body["family_name"]; ok {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(rejection))
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":"MLM1","category_id":"MLM2"}`))
+	}))
+	defer server.Close()
+
+	handler := NewItemsHandler(NewClient(server.Client(), server.URL, nil))
+	created, err := handler.CreateItem(context.Background(), CreateItemRequest{
+		AccessToken: "token",
+		Vals:        CreateItemVals{FamilyName: "Empaque Tapa De Punterías"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.ID != "MLM1" || len(bodies) != 2 {
+		t.Fatalf("id = %q, llamadas = %d", created.ID, len(bodies))
+	}
+	if _, ok := bodies[0]["title"]; ok {
+		t.Error("el primer intento no debe enviar title")
+	}
+	if bodies[1]["title"] != "Empaque Tapa De Punterías" {
+		t.Errorf("title = %v", bodies[1]["title"])
+	}
+}
+
+func TestCreateItemDoesNotRetryOtherErrors(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"cause":[{"code":"body.invalid_fields","message":"The field family name is invalid"}],"status":400}`))
+	}))
+	defer server.Close()
+
+	handler := NewItemsHandler(NewClient(server.Client(), server.URL, nil))
+	_, err := handler.CreateItem(context.Background(), CreateItemRequest{AccessToken: "token", Vals: CreateItemVals{FamilyName: "Tolva"}})
+	if err == nil || calls != 1 {
+		t.Errorf("err = %v, llamadas = %d", err, calls)
+	}
+}
