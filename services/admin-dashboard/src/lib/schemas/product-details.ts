@@ -537,6 +537,17 @@ export type ProductCompatibilitiesSection = z.infer<typeof productCompatibilitie
 // "Publicar" de la vista Sincronización) — POST /api/channel-listings/publish
 // con { connectionId, skus: [sku] }. Puede devolver más de un resultado si la
 // conexión permite múltiples publicaciones (una por compatibilidad).
+// Petición que el marketplace rechazó, tal cual se envió y se respondió.
+export const marketplaceExchangeSchema = z.object({
+  method: z.string(),
+  url: z.string(),
+  statusCode: z.number(),
+  request: z.string(),
+  response: z.string(),
+})
+
+export type MarketplaceExchange = z.infer<typeof marketplaceExchangeSchema>
+
 export const listingOutcomeSchema = z.object({
   sku: z.string(),
   vehicleFitmentId: z.number().nullish(),
@@ -547,6 +558,7 @@ export const listingOutcomeSchema = z.object({
   missingRequiredAttributes: z.array(z.string()).optional().default([]),
   missingOptionalAttributes: z.array(z.string()).optional().default([]),
   error: z.string().optional().default(''),
+  marketplaceExchange: marketplaceExchangeSchema.nullish(),
 })
 
 export const createListingsResultSchema = z.object({

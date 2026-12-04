@@ -235,6 +235,33 @@ type ListingOutcome struct {
 	// completeness on the marketplace.
 	MissingOptionalAttributes []string `json:"missingOptionalAttributes,omitempty"`
 	Error                     string   `json:"error,omitempty"`
+	// MarketplaceExchange is set when the marketplace rejected a request: what
+	// was sent and what it answered, to forward to the marketplace's support.
+	MarketplaceExchange *MarketplaceExchange `json:"marketplaceExchange,omitempty"`
+}
+
+// MarketplaceExchange is one rejected marketplace request, verbatim.
+type MarketplaceExchange struct {
+	Method     string `json:"method"`
+	URL        string `json:"url"`
+	StatusCode int    `json:"statusCode"`
+	Request    string `json:"request"`
+	Response   string `json:"response"`
+}
+
+// marketplaceExchangeFrom returns the rejected request carried by err, or nil
+// when the failure didn't come from a marketplace rejecting one.
+func marketplaceExchangeFrom(err error) *MarketplaceExchange {
+	var rejected interface {
+		error
+		RejectedRequest() (method, url string, statusCode int, request, response string)
+	}
+	if !errors.As(err, &rejected) {
+		return nil
+	}
+	exchange := &MarketplaceExchange{}
+	exchange.Method, exchange.URL, exchange.StatusCode, exchange.Request, exchange.Response = rejected.RejectedRequest()
+	return exchange
 }
 
 type CreateListingsInput struct {
@@ -1238,6 +1265,7 @@ func (s *Service) publishOne(ctx context.Context, publisher Publisher, product *
 	externalID, missingRequiredAttributes, missingOptionalAttributes, err := publisher.Publish(ctx, product, connectionID, title, vehicleFitmentID, imageSourceProductID, officialStoreID)
 	if err != nil {
 		outcome.Error = err.Error()
+		outcome.MarketplaceExchange = marketplaceExchangeFrom(err)
 		log.Printf("channel_listings: publish sku=%s connection=%d %s failed: %v", product.SKU, connectionID, fitmentLabel, err)
 		s.recordEvent(ctx, mysqlInfra.RecordListingEventInput{
 			ProductID: product.ID, ConnectionID: connectionID, VehicleFitmentID: vehicleFitmentID,

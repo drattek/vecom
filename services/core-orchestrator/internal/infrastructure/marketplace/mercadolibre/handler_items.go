@@ -144,7 +144,14 @@ func (h *ItemsHandler) CreateItem(ctx context.Context, req CreateItemRequest) (*
 		if missing := missingAttributeIDsFromBody(responsePayload); len(missing) > 0 {
 			apiErr = &MissingAttributesError{AttributeIDs: missing, Err: apiErr}
 		}
-		return nil, fmt.Errorf("mercadolibre items create failed: %w", apiErr)
+		return nil, fmt.Errorf("mercadolibre items create failed: %w", &RejectedRequestError{
+			Method:     request.Method,
+			URL:        request.URL.String(),
+			StatusCode: response.StatusCode,
+			Request:    payload,
+			Response:   responsePayload,
+			Err:        apiErr,
+		})
 	}
 
 	var created CreateItemResponse

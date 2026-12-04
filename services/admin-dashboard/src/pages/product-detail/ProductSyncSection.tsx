@@ -1,4 +1,5 @@
 import { ImportMeliListingDialog } from "@/components/product-detail/ImportMeliListingDialog"
+import { MarketplaceExchangeDialog } from "@/components/product-detail/MarketplaceExchangeDialog"
 import { Can } from "@/auth/Can"
 import { ProductOfficialStore } from "@/components/product-detail/ProductOfficialStore"
 import { Badge, Field, FieldError, SectionCard, SectionState } from "@/components/product-detail/ProductDetailPrimitives"
@@ -650,6 +651,11 @@ function PublishOutcomes({ outcomes }: { outcomes: ListingOutcome[] }) {
                     {outcome.missingRequiredAttributes.length > 0
                         ? ` Faltan atributos requeridos: ${outcome.missingRequiredAttributes.join(", ")}.`
                         : ""}
+                    {outcome.marketplaceExchange ? (
+                        <div className="mt-1 text-foreground">
+                            <MarketplaceExchangeDialog exchange={outcome.marketplaceExchange} sku={outcome.sku} />
+                        </div>
+                    ) : null}
                 </li>
             ))}
         </ul>
