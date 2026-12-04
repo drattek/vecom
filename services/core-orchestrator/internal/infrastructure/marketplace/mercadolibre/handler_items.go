@@ -79,12 +79,8 @@ type CreateItemVals struct {
 	// caller wants the listing to come up suspended out of the gate (e.g.
 	// publishing a product that has pictures + full data but zero stock, see
 	// the sync_zero_stock_as_paused flag on ecom_channel_connections).
-	Status string `json:"status,omitempty"`
-	// FamilyName is how a seller tagged user_product_seller names a listing;
-	// MercadoLibre then builds the title itself. Any other seller must send
-	// Title instead — CreateItem swaps them when MercadoLibre says so.
-	FamilyName string          `json:"family_name,omitempty"`
-	Title      string          `json:"title,omitempty"`
+	Status     string          `json:"status,omitempty"`
+	FamilyName string          `json:"family_name"`
 	Pictures   []ItemPicture   `json:"pictures"`
 	Attributes []ItemAttribute `json:"attributes"`
 }
@@ -116,69 +112,31 @@ type itemAPIError struct {
 }
 
 // CreateItem calls POST /items to list a new product on MercadoLibre and
-// returns the created item's id. A seller that isn't on the User Products model
-// rejects family_name and requires title; since that rejection creates nothing,
-// the request is sent once more with the same name as title.
+// returns the created item's id.
 func (h *ItemsHandler) CreateItem(ctx context.Context, req CreateItemRequest) (*CreateItemResponse, error) {
-	created, rejectedFamilyName, err := h.postItem(ctx, req.AccessToken, req.Vals)
-	if !rejectedFamilyName || req.Vals.FamilyName == "" {
-		return created, err
-	}
-
-	log.Printf("mercadolibre items: seller requires title instead of family_name, retrying")
-	vals := req.Vals
-	vals.Title, vals.FamilyName = vals.FamilyName, ""
-	created, _, err = h.postItem(ctx, req.AccessToken, vals)
-	return created, err
-}
-
-// requiresTitleInsteadOfFamilyName reports whether a rejected POST /items says
-// both that title is missing and that family_name isn't accepted.
-func requiresTitleInsteadOfFamilyName(body []byte) bool {
-	var errPayload itemAPIError
-	if json.Unmarshal(body, &errPayload) != nil {
-		return false
-	}
-
-	var titleMissing, familyNameInvalid bool
-	for _, cause := range errPayload.Cause {
-		message := strings.ToLower(cause.Message)
-		switch cause.Code {
-		case "body.required_fields":
-			titleMissing = titleMissing || strings.Contains(message, "[title]")
-		case "body.invalid_fields":
-			familyNameInvalid = familyNameInvalid || strings.Contains(message, "family name") || strings.Contains(message, "family_name")
-		}
-	}
-	return titleMissing && familyNameInvalid
-}
-
-// postItem sends one POST /items. rejectedFamilyName is true only when the
-// rejection is the one requiresTitleInsteadOfFamilyName recognizes.
-func (h *ItemsHandler) postItem(ctx context.Context, accessToken string, vals CreateItemVals) (created *CreateItemResponse, rejectedFamilyName bool, err error) {
-	payload, err := json.Marshal(vals)
+	payload, err := json.Marshal(req.Vals)
 	if err != nil {
-		return nil, false, fmt.Errorf("error encoding mercadolibre item request: %w", err)
+		return nil, fmt.Errorf("error encoding mercadolibre item request: %w", err)
 	}
 	log.Printf("mercadolibre items: request payload: %s", payload)
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, h.client.baseURL+"/items", bytes.NewReader(payload))
 	if err != nil {
-		return nil, false, fmt.Errorf("error creating mercadolibre item request: %w", err)
+		return nil, fmt.Errorf("error creating mercadolibre item request: %w", err)
 	}
 
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Authorization", "Bearer "+accessToken)
+	request.Header.Set("Authorization", "Bearer "+req.AccessToken)
 
 	response, err := h.client.Do(request)
 	if err != nil {
-		return nil, false, fmt.Errorf("error calling mercadolibre items endpoint: %w", err)
+		return nil, fmt.Errorf("error calling mercadolibre items endpoint: %w", err)
 	}
 	defer response.Body.Close()
 
 	responsePayload, err := io.ReadAll(response.Body)
 	if err != nil {
-		return nil, false, fmt.Errorf("error reading mercadolibre items response: %w", err)
+		return nil, fmt.Errorf("error reading mercadolibre items response: %w", err)
 	}
 
 	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusCreated {
@@ -186,15 +144,15 @@ func (h *ItemsHandler) postItem(ctx context.Context, accessToken string, vals Cr
 		if missing := missingAttributeIDsFromBody(responsePayload); len(missing) > 0 {
 			apiErr = &MissingAttributesError{AttributeIDs: missing, Err: apiErr}
 		}
-		return nil, requiresTitleInsteadOfFamilyName(responsePayload), fmt.Errorf("mercadolibre items create failed: %w", apiErr)
+		return nil, fmt.Errorf("mercadolibre items create failed: %w", apiErr)
 	}
 
-	var decoded CreateItemResponse
-	if err := json.Unmarshal(responsePayload, &decoded); err != nil {
-		return nil, false, fmt.Errorf("error decoding mercadolibre items response: %w", err)
+	var created CreateItemResponse
+	if err := json.Unmarshal(responsePayload, &created); err != nil {
+		return nil, fmt.Errorf("error decoding mercadolibre items response: %w", err)
 	}
 
-	return &decoded, false, nil
+	return &created, nil
 }
 
 // UpdateItemVals mirrors the subset of /items/{id} fields this integration
