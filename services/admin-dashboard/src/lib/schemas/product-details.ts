@@ -544,6 +544,8 @@ export const marketplaceExchangeSchema = z.object({
   statusCode: z.number(),
   request: z.string(),
   response: z.string(),
+  requestId: z.string().optional().default(''),
+  occurredAt: z.string().optional().default(''),
 })
 
 export type MarketplaceExchange = z.infer<typeof marketplaceExchangeSchema>

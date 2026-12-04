@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
 type ItemsHandler struct {
@@ -150,6 +151,8 @@ func (h *ItemsHandler) CreateItem(ctx context.Context, req CreateItemRequest) (*
 			StatusCode: response.StatusCode,
 			Request:    payload,
 			Response:   responsePayload,
+			RequestID:  response.Header.Get("X-Request-Id"),
+			OccurredAt: time.Now().UTC(),
 			Err:        apiErr,
 		})
 	}

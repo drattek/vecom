@@ -14,6 +14,7 @@ import (
 func TestCreateItemKeepsRejectedExchange(t *testing.T) {
 	const response = `{"message":"body.required_fields","status":400}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Request-Id", "abc-123")
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(response))
 	}))
@@ -32,6 +33,9 @@ func TestCreateItemKeepsRejectedExchange(t *testing.T) {
 	method, url, status, request, got := rejected.RejectedRequest()
 	if method != http.MethodPost || url != server.URL+"/items" || status != http.StatusBadRequest || got != response {
 		t.Errorf("%s %s %d %s", method, url, status, got)
+	}
+	if requestID, occurredAt := rejected.RequestTrace(); requestID != "abc-123" || occurredAt.IsZero() {
+		t.Errorf("requestID = %q, occurredAt = %v", requestID, occurredAt)
 	}
 	if !strings.Contains(request, `"family_name":"Tolva"`) || strings.Contains(request, "secreto") {
 		t.Errorf("request = %s", request)

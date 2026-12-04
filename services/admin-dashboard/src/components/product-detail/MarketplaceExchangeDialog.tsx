@@ -28,11 +28,14 @@ export function MarketplaceExchangeDialog({ exchange, sku }: { exchange: Marketp
     const endpoint = `${exchange.method} ${exchange.url}`
     const request = prettyJson(exchange.request)
     const response = prettyJson(exchange.response)
+    const requestId = exchange.requestId || "no enviado por el marketplace"
 
     async function copy() {
         const report = [
             `SKU: ${sku}`,
             `Petición: ${endpoint}`,
+            `Identificador de la solicitud (x-request-id): ${requestId}`,
+            `Fecha y hora (UTC): ${exchange.occurredAt}`,
             "",
             "JSON enviado:",
             request,
@@ -57,6 +60,11 @@ export function MarketplaceExchangeDialog({ exchange, sku }: { exchange: Marketp
                     <DialogDescription>
                         SKU {sku} · {endpoint}
                     </DialogDescription>
+                    <p className="break-all text-xs text-muted-foreground">
+                        Identificador de la solicitud (x-request-id): {requestId}
+                        <br />
+                        Fecha y hora (UTC): {exchange.occurredAt}
+                    </p>
                 </DialogHeader>
                 <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
                     <ExchangeBlock title="JSON enviado" content={request} />

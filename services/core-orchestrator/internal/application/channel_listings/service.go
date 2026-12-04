@@ -247,6 +247,9 @@ type MarketplaceExchange struct {
 	StatusCode int    `json:"statusCode"`
 	Request    string `json:"request"`
 	Response   string `json:"response"`
+	// RequestID is the marketplace's id for the call; empty if it sent none.
+	RequestID  string    `json:"requestId"`
+	OccurredAt time.Time `json:"occurredAt"`
 }
 
 // marketplaceExchangeFrom returns the rejected request carried by err, or nil
@@ -255,12 +258,14 @@ func marketplaceExchangeFrom(err error) *MarketplaceExchange {
 	var rejected interface {
 		error
 		RejectedRequest() (method, url string, statusCode int, request, response string)
+		RequestTrace() (requestID string, occurredAt time.Time)
 	}
 	if !errors.As(err, &rejected) {
 		return nil
 	}
 	exchange := &MarketplaceExchange{}
 	exchange.Method, exchange.URL, exchange.StatusCode, exchange.Request, exchange.Response = rejected.RejectedRequest()
+	exchange.RequestID, exchange.OccurredAt = rejected.RequestTrace()
 	return exchange
 }
 
