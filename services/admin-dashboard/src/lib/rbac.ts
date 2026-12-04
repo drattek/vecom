@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api"
+import { QUESTIONS_ENABLED } from "@/lib/features"
 import {
     permissionsResponseSchema,
     roleSchema,
@@ -83,6 +84,8 @@ export type PermissionGroup = { resource: string; label: string; permissions: Pe
 export function groupPermissions(permissions: Permission[]): PermissionGroup[] {
     const byResource = new Map<string, Permission[]>()
     for (const permission of permissions) {
+        // Oculto solo en pantalla: los permisos ya asignados a un rol se conservan.
+        if (!QUESTIONS_ENABLED && permission.resource === "questions") continue
         const list = byResource.get(permission.resource) ?? []
         list.push(permission)
         byResource.set(permission.resource, list)

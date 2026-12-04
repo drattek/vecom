@@ -4,6 +4,7 @@ import { QRCodeSVG } from "qrcode.react"
 
 import { Button } from "@/components/ui/button"
 import { getServerErrorMessage } from "@/lib/api"
+import { QUESTIONS_ENABLED } from "@/lib/features"
 import {
     useMyNotifications,
     useSaveNotificationPreference,
@@ -48,6 +49,7 @@ export function TelegramNotificationsCard() {
     const savePreference = useSaveNotificationPreference()
 
     const linked = isLinked(data)
+    const preferences = (data?.preferences ?? []).filter((item) => QUESTIONS_ENABLED || item.type !== "new_question")
     // El enlace se oculta al completarse la vinculación.
     const pendingRequest = linked ? null : linkRequest
 
@@ -221,18 +223,18 @@ export function TelegramNotificationsCard() {
                         </label>
                     ) : null}
 
-                    {data.preferences.length === 0 ? (
+                    {preferences.length === 0 ? (
                         <p className="mt-4 text-sm text-muted-foreground">Tu rol no tiene avisos disponibles.</p>
                     ) : (
                         <>
                             <p className="mt-4 text-xs text-muted-foreground">
                                 El resumen diario se envía a las {data.dailySummaryTime} ({data.timezone}).
                             </p>
-                            {groupPreferences(data.preferences).map(([group, preferences]) => (
+                            {groupPreferences(preferences).map(([group, items]) => (
                                 <fieldset key={group} className="mt-4">
                                     <legend className="text-sm font-semibold text-foreground">{group}</legend>
                                     <ul className="mt-2 space-y-3">
-                                        {preferences.map((preference) => (
+                                        {items.map((preference) => (
                                             <li key={preference.type}>
                                                 <label className="flex items-start gap-2 text-sm">
                                                     <input

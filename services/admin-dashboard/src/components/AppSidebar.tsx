@@ -55,6 +55,7 @@ import { useAuth } from '../auth/AuthContext.tsx'
 import { logoutRequest, apiClient } from '../lib/api.ts'
 import { paginatedChannelsResponseSchema } from '../lib/schemas/channels.ts'
 import { settingsMenuGroups } from '../lib/settings-menu.ts'
+import { QUESTIONS_ENABLED } from '../lib/features.ts'
 
 interface SidebarItem {
   title: string
@@ -98,7 +99,7 @@ const sidebarItems: SidebarItem[] = [
     title: 'Ventas',
     path: '/sales',
     icon: ReceiptTextIcon,
-    permissions: ['sales.view', 'questions.view'],
+    permissions: QUESTIONS_ENABLED ? ['sales.view', 'questions.view'] : ['sales.view'],
   },
   {
     title: 'MercadoLibre',
@@ -266,7 +267,8 @@ export function AppSidebar() {
                   )
                 }
 
-                if (item.path === '/sales') {
+                // Sin preguntas, Ventas es una entrada simple.
+                if (item.path === '/sales' && QUESTIONS_ENABLED) {
                   const isQuestions = location.pathname === '/sales/questions'
 
                   return (

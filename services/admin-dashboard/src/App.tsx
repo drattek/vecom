@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext.tsx'
 import { ProtectedRoute } from './auth/ProtectedRoute.tsx'
 import { RequirePermission } from './auth/RequirePermission.tsx'
 import { HomeGate } from './auth/HomeGate.tsx'
+import { QUESTIONS_ENABLED } from './lib/features.ts'
 import { registerUnauthorizedHandler } from './lib/api.ts'
 import { DashboardPage } from './pages/DashboardPage.tsx'
 import { DashboardListingsPage } from './pages/dashboard/DashboardListingsPage.tsx'
@@ -79,7 +80,9 @@ function AppRoutes() {
         <Route path="/users" element={<RequirePermission any={['users.view']}><UsersPage /></RequirePermission>} />
         <Route path="/sales" element={<RequirePermission any={['sales.view']}><SalesPage /></RequirePermission>} />
         <Route path="/sales/:saleId" element={<RequirePermission any={['sales.view']}><SaleDetailPage /></RequirePermission>} />
-        <Route path="/sales/questions" element={<RequirePermission any={['questions.view']}><QuestionsPage /></RequirePermission>} />
+        {QUESTIONS_ENABLED ? (
+          <Route path="/sales/questions" element={<RequirePermission any={['questions.view']}><QuestionsPage /></RequirePermission>} />
+        ) : null}
         <Route path="/meli" element={<Navigate to="/meli/listings" replace />} />
         <Route path="/meli/listings" element={<RequirePermission any={['meli_listings.view']}><MeliListingsPage /></RequirePermission>} />
         <Route path="/reports" element={<Navigate to="/reports/publications" replace />} />
