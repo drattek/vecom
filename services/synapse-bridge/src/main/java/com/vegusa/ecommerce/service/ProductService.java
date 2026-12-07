@@ -22,6 +22,7 @@ public class ProductService {
         int offset = 0;
         int totalRecord = 0;
         int totalPages = 0;
+        long startedAt = System.currentTimeMillis();
 
         while(true){
             List<EcomProductDTO> products = ecomProductService.loadPage(offset, pageSize);
@@ -50,7 +51,8 @@ public class ProductService {
                 new SyncCompletedEvent(
                         SourceSystem.ERP,
                         totalRecord,
-                        totalPages
+                        totalPages,
+                        startedAt
                 )
         );
     }
@@ -61,6 +63,7 @@ public class ProductService {
         int offset = 0;
         int totalRecord = 0;
         int totalPages = 0;
+        long startedAt = System.currentTimeMillis();
 
         while (true) {
             List<ItemInventLocationDTO> products = itemService.loadPage(offset, pageSize);
@@ -89,7 +92,8 @@ public class ProductService {
                 new SyncCompletedEvent(
                         SourceSystem.ERP,
                         totalRecord,
-                        totalPages
+                        totalPages,
+                        startedAt
                 )
         );
     }
@@ -100,6 +104,7 @@ public class ProductService {
         int offset = 0;
         int totalRecord = 0;
         int totalPages = 0;
+        long startedAt = System.currentTimeMillis();
 
         while (true) {
             List<NissanExistenciasDTO> existencias = nissanExistenciasService.loadPage(offset, pageSize);
@@ -128,7 +133,8 @@ public class ProductService {
                 new SyncCompletedEvent(
                         SourceSystem.NISSAN,
                         totalRecord,
-                        totalPages
+                        totalPages,
+                        startedAt
                 )
         );
     }

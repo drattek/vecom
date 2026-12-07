@@ -57,6 +57,7 @@ import (
 	rolesApp "core-orchestrator/internal/application/roles"
 	questionsApp "core-orchestrator/internal/application/questions"
 	salesApp "core-orchestrator/internal/application/sales"
+	stockHoldsApp "core-orchestrator/internal/application/stock_holds"
 	"core-orchestrator/internal/config"
 	banxicoInfra "core-orchestrator/internal/infrastructure/banxico"
 	mercadoLibreInfra "core-orchestrator/internal/infrastructure/marketplace/mercadolibre"
@@ -879,6 +880,7 @@ func main() {
 		mercadoLibreOAuthHandler,
 		notificationHandler,
 		meliOfficialStoresHandler,
+		httpHandler.NewStockHoldsHandler(stockHoldsApp.NewService(mysqlInfra.NewStockHoldsRepository(db))),
 	)
 
 	server := &http.Server{

@@ -9,6 +9,7 @@ import (
 
 	channelListingsApp "core-orchestrator/internal/application/channel_listings"
 	"core-orchestrator/internal/domain"
+	mysqlInfra "core-orchestrator/internal/infrastructure/mysql"
 	redisRepo "core-orchestrator/internal/infrastructure/redis"
 )
 
@@ -87,6 +88,31 @@ func (s *SyncService) erpFailed(ctx context.Context, feed, reason string) {
 	}
 }
 
+// stockReadMargin cubre la lectura del bridge cuando el evento no trae su hora
+// de inicio.
+const stockReadMargin = 2 * time.Hour
+
+// stockReadStartedAt es cuándo empezó a leerse el stock de un evento
+// "completed"; processingAt es cuándo empezó a procesarse (ADR 0014).
+func stockReadStartedAt(event domain.SyncCompletedEvent, processingAt time.Time) time.Time {
+	if event.StartedAtMillis > 0 {
+		return time.UnixMilli(event.StartedAtMillis)
+	}
+	return processingAt.Add(-stockReadMargin)
+}
+
+// recordStockApplied permite liberar el stock apartado de las ventas entregadas
+// antes de startedAt. Una corrida sin registros guardados no libera nada. Un
+// error solo se registra: no debe reencolar la sincronización.
+func (s *SyncService) recordStockApplied(ctx context.Context, feed string, startedAt time.Time, synced int) {
+	if synced == 0 {
+		return
+	}
+	if err := mysqlInfra.NewErpSyncStateRepository(s.db).RecordStockApplied(ctx, feed, startedAt); err != nil {
+		log.Printf("stock sync: %v", err)
+	}
+}
+
 // reportProcessingError avisa cuando un evento "completed" no se pudo procesar
 // (el mensaje se reencola). Un apagado en curso no es una falla.
 func (s *SyncService) reportProcessingError(ctx context.Context, feed string, err error) {
@@ -147,6 +173,7 @@ func (s *SyncService) ProcessERPCompleted(ctx context.Context, event domain.Sync
 
 func (s *SyncService) ProcessStockSyncCompleted(ctx context.Context, event domain.SyncCompletedEvent) (err error) {
 	defer func() { s.reportProcessingError(ctx, domain.ErpFeedStock, err) }()
+	readStartedAt := stockReadStartedAt(event, time.Now())
 
 	keys, err := s.inventory.ScanInventory(ctx)
 
@@ -214,6 +241,7 @@ func (s *SyncService) ProcessStockSyncCompleted(ctx context.Context, event domai
 
 	// Antes del refresh de listings, que puede tardar mucho.
 	if ctx.Err() == nil {
+		s.recordStockApplied(ctx, domain.ErpFeedStock, readStartedAt, synced)
 		result.Failed = failed
 		s.erpCompleted(ctx, result)
 	}
@@ -295,6 +323,7 @@ func describeSyncFailure(event domain.SyncFailedEvent) string {
 
 func (s *SyncService) ProcessNissanExistenciasSyncCompleted(ctx context.Context, event domain.SyncCompletedEvent) (err error) {
 	defer func() { s.reportProcessingError(ctx, domain.ErpFeedNissanStock, err) }()
+	readStartedAt := stockReadStartedAt(event, time.Now())
 
 	keys, err := s.existencias.ScanExistencias(ctx)
 
@@ -366,6 +395,7 @@ func (s *SyncService) ProcessNissanExistenciasSyncCompleted(ctx context.Context,
 	}
 
 	if ctx.Err() == nil {
+		s.recordStockApplied(ctx, domain.ErpFeedNissanStock, readStartedAt, synced)
 		result.Failed = failed
 		s.erpCompleted(ctx, result)
 	}

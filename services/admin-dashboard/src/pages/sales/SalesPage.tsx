@@ -122,7 +122,10 @@ export function SalesPage() {
             <section className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
                 <h2 className="text-xl font-semibold text-foreground">Ventas</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    Ventas de MercadoLibre y de la tienda en línea de Odoo. Solo consulta.
+                    Ventas de MercadoLibre y de la tienda en línea de Odoo. Solo consulta.{" "}
+                    <Link className="underline underline-offset-2" to="/sales/stock-holds">
+                        Ver stock apartado
+                    </Link>
                 </p>
 
                 {syncStatus.data ? (

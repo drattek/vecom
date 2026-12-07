@@ -37,6 +37,7 @@ import { PublicationsReportPage } from './pages/reports/PublicationsReportPage.t
 import { SalesPage } from './pages/sales/SalesPage.tsx'
 import { QuestionsPage } from './pages/sales/QuestionsPage.tsx'
 import { SaleDetailPage } from './pages/sales/SaleDetailPage.tsx'
+import { StockHoldsPage } from './pages/sales/StockHoldsPage.tsx'
 import { ProtectedLayout } from './layouts/ProtectedLayout.tsx'
 import { TooltipProvider } from './components/ui/tooltip.tsx'
 import { ChannelsPage } from './pages/settings/ChannelsPage.tsx'
@@ -79,6 +80,7 @@ function AppRoutes() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/users" element={<RequirePermission any={['users.view']}><UsersPage /></RequirePermission>} />
         <Route path="/sales" element={<RequirePermission any={['sales.view']}><SalesPage /></RequirePermission>} />
+        <Route path="/sales/stock-holds" element={<RequirePermission any={['sales.view']}><StockHoldsPage /></RequirePermission>} />
         <Route path="/sales/:saleId" element={<RequirePermission any={['sales.view']}><SaleDetailPage /></RequirePermission>} />
         {QUESTIONS_ENABLED ? (
           <Route path="/sales/questions" element={<RequirePermission any={['questions.view']}><QuestionsPage /></RequirePermission>} />

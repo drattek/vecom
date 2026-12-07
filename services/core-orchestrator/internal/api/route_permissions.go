@@ -67,6 +67,7 @@ func buildRoutePermissions() httpHandler.RoutePolicy {
 	// rutas de conexiones: el filtro por conexión sale de sync-status.
 	set("GET", "/api/sales", "sales.view")
 	set("GET", "/api/sales/{id}", "sales.view")
+	set("GET", "/api/sales/stock-holds", "sales.view")
 	set("GET", "/api/sales/sync-status", "sales.view")
 	set("POST", "/api/sales/sync", "sales.sync")
 
@@ -109,6 +110,7 @@ func buildRoutePermissions() httpHandler.RoutePolicy {
 	set("GET", "/api/products/{productId}/details/pricing/history", "product_pricing.view")
 	set("GET", "/api/products/{productId}/details/inventory", "product_inventory.view")
 	set("GET", "/api/products/{productId}/details/inventory/movements", "product_inventory.view")
+	set("GET", "/api/products/{productId}/details/inventory/holds", "product_inventory.view")
 	set("POST", "/api/products/{productId}/details/inventory/movements", "product_inventory.create")
 	set("GET", "/api/products/{productId}/details/part-numbers", "product_part_numbers.view")
 	set("GET", "/api/products/{productId}/details/attributes", "product_attributes.view")

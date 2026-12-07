@@ -84,6 +84,7 @@ func NewRouter(
 	mercadoLibreOAuthHandler *httpHandler.MercadoLibreOAuthHandler,
 	notificationHandler *httpHandler.NotificationHandler,
 	meliOfficialStoresHandler *httpHandler.MeliOfficialStoresHandler,
+	stockHoldsHandler *httpHandler.StockHoldsHandler,
 ) http.Handler {
 
 	r := chi.NewRouter()
@@ -156,6 +157,8 @@ func NewRouter(
 		protected.Post("/api/sales/sync", salesHandler.Sync)
 		// Sin entrada en routePermissions: solo admin.
 		protected.Put("/api/sales/sync-settings", salesHandler.UpdateSyncSettings)
+		// Stock apartado por ventas sin entregar (ADR 0014).
+		protected.Get("/api/sales/stock-holds", stockHoldsHandler.Report)
 		protected.Get("/api/sales/{id}", salesHandler.Get)
 		protected.Get("/api/questions", questionsHandler.List)
 		protected.Get("/api/questions/sync-status", questionsHandler.SyncStatus)
@@ -328,6 +331,7 @@ func NewRouter(
 		protected.Get("/api/products/{productId}/details/pricing/history", productDetailsHandler.GetPriceHistory)
 		protected.Get("/api/products/{productId}/details/inventory", productDetailsHandler.GetInventory)
 		protected.Get("/api/products/{productId}/details/inventory/movements", productDetailsHandler.GetStockMovements)
+		protected.Get("/api/products/{productId}/details/inventory/holds", stockHoldsHandler.ForProduct)
 		protected.Post("/api/products/{productId}/details/inventory/movements", productDetailsHandler.CreateStockMovement)
 		protected.Get("/api/products/{productId}/details/part-numbers", productDetailsHandler.GetPartNumbers)
 		protected.Get("/api/products/{productId}/details/attributes", productDetailsHandler.GetAttributes)

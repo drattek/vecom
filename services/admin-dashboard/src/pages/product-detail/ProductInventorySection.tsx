@@ -5,6 +5,7 @@ import {
     SectionState,
 } from "@/components/product-detail/ProductDetailPrimitives"
 import { Can } from "@/auth/Can"
+import { HoldLinesTable } from "@/components/sales/HoldLinesTable"
 import { TablePagination } from "@/components/TablePagination"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -26,6 +27,7 @@ import {
     type ManualStockMovementType,
 } from "@/lib/product-detail"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useProductStockHolds } from "@/lib/stock-holds"
 import { cn } from "@/lib/utils"
 import {
     paginatedProductStockMovementsSchema,
@@ -233,6 +235,47 @@ function StockMovementForm({
     )
 }
 
+/** Piezas vendidas sin entregar y lo que quedaría disponible (ADR 0014). */
+function ReservedStockCard({ productId, totalStock }: { productId?: string; totalStock: number }) {
+    const holds = useProductStockHolds(productId)
+
+    return (
+        <SectionCard
+            title="Stock apartado por ventas"
+            description="Ventas sin entregar. Todavía no cambia el stock que se envía a los canales."
+        >
+            {holds.isLoading ? (
+                <SectionState state="loading" />
+            ) : holds.isError || !holds.data ? (
+                <SectionState
+                    state="error"
+                    message={getServerErrorMessage(holds.error, "No se pudo calcular el stock apartado.")}
+                />
+            ) : (
+                <div className="flex flex-col gap-3">
+                    <p className="text-sm text-muted-foreground">
+                        Apartado:{" "}
+                        <span className="font-semibold tabular-nums text-foreground">
+                            {holds.data.reserved.toLocaleString("es-MX")}
+                        </span>
+                        {" · "}Disponible:{" "}
+                        <span
+                            className={cn(
+                                "font-semibold tabular-nums text-foreground",
+                                holds.data.reserved > totalStock && "text-destructive",
+                            )}
+                        >
+                            {Math.max(0, totalStock - holds.data.reserved).toLocaleString("es-MX")}
+                        </span>
+                        {holds.data.reserved > totalStock ? " (hay más piezas vendidas que en existencia)" : null}
+                    </p>
+                    {holds.data.lines.length > 0 ? <HoldLinesTable lines={holds.data.lines} /> : null}
+                </div>
+            )}
+        </SectionCard>
+    )
+}
+
 export function ProductInventorySection() {
     const { productId } = useParams<{ productId: string }>()
     const { data, isLoading, isError } = useProductSection(productId, "inventory", productInventorySectionSchema)
@@ -270,6 +313,8 @@ export function ProductInventorySection() {
                     </span>
                 </div>
             </SectionCard>
+
+            <ReservedStockCard productId={productId} totalStock={data.totalStock} />
 
             <SectionCard
                 title="Existencias por almacén"

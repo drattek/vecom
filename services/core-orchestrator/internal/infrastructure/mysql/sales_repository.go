@@ -259,6 +259,9 @@ func (r *SalesRepository) Save(ctx context.Context, record SaleRecord, actorID *
 		return 0, err
 	}
 
+	if err := r.markStockDates(ctx, saleID, now); err != nil {
+		return 0, err
+	}
 	if err := r.saveItems(ctx, saleID, record.Items, actorID, now); err != nil {
 		return 0, err
 	}
