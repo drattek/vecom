@@ -44,7 +44,6 @@ export const HOLD_REASONS: Record<string, string> = {
     to_ship: "Por enviar",
     pending_payment: "Pago pendiente",
     in_transit: "En camino",
-    awaiting_stock_sync: "Entregado, espera sincronización de stock",
     not_delivered: "No entregado",
     to_be_agreed: "Entrega por acordar",
     unknown: "Estado desconocido",

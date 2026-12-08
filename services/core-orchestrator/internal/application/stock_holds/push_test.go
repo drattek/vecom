@@ -19,17 +19,16 @@ func TestReservedForAndSignature(t *testing.T) {
 		line(1, channelMercadoLibre, salesApp.OrderConfirmed, ReasonToShip, 2),
 		line(3, channelOdoo, salesApp.OrderConfirmed, ReasonToShip, 3),
 		line(3, channelOdoo, salesApp.OrderPending, ReasonPendingPayment, 1),
-		line(3, channelOdoo, salesApp.OrderConfirmed, ReasonAwaitingStockSync, 4),
 	}
 	// MercadoLibre recibe todo restado, incluidas sus propias ventas.
-	if got := reservedFor(lines, 1); got != 10 {
+	if got := reservedFor(lines, 1); got != 6 {
 		t.Errorf("MercadoLibre: %d", got)
 	}
 	// Odoo solo deja de restar sus pedidos confirmados sin entregar.
-	if got := reservedFor(lines, 3); got != 7 {
+	if got := reservedFor(lines, 3); got != 3 {
 		t.Errorf("Odoo: %d", got)
 	}
-	if got := signature(lines); got != "10;3=7" {
+	if got := signature(lines); got != "6;3=3" {
 		t.Errorf("firma = %q", got)
 	}
 	if got := signature(nil); got != noHolds {
@@ -81,11 +80,7 @@ type fakeHolds struct {
 	err        error
 }
 
-func (f fakeHolds) AppliedStockSyncs(context.Context) (map[string]time.Time, error) {
-	return nil, f.err
-}
-
-func (f fakeHolds) ListCandidates(context.Context, int64, time.Time) ([]mysqlInfra.StockHoldCandidate, error) {
+func (f fakeHolds) ListCandidates(context.Context, int64) ([]mysqlInfra.StockHoldCandidate, error) {
 	return f.candidates, f.err
 }
 

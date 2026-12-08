@@ -7,7 +7,6 @@ import (
 	"time"
 
 	salesApp "core-orchestrator/internal/application/sales"
-	"core-orchestrator/internal/domain"
 	mysqlInfra "core-orchestrator/internal/infrastructure/mysql"
 )
 
@@ -16,31 +15,18 @@ const notDeliveredHold = 10 * 24 * time.Hour
 
 // Motivos por los que una línea aparta stock.
 const (
-	ReasonToShip            = "to_ship"
-	ReasonPendingPayment    = "pending_payment"
-	ReasonInTransit         = "in_transit"
-	ReasonAwaitingStockSync = "awaiting_stock_sync"
-	ReasonNotDelivered      = "not_delivered"
-	ReasonToBeAgreed        = "to_be_agreed"
-	ReasonUnknown           = "unknown"
+	ReasonToShip         = "to_ship"
+	ReasonPendingPayment = "pending_payment"
+	ReasonInTransit      = "in_transit"
+	ReasonNotDelivered   = "not_delivered"
+	ReasonToBeAgreed     = "to_be_agreed"
+	ReasonUnknown        = "unknown"
 )
 
 const (
 	channelMercadoLibre = "MERCADOLIBRE"
 	channelOdoo         = "ODOO"
 )
-
-// feedForSource es la sincronización que trae el stock de cada fuente; "" si
-// ninguna.
-func feedForSource(sourceCode string) string {
-	switch strings.ToUpper(strings.TrimSpace(sourceCode)) {
-	case "DYNAMICS":
-		return domain.ErpFeedStock
-	case "NISSAN":
-		return domain.ErpFeedNissanStock
-	}
-	return ""
-}
 
 // Hold es el resultado de evaluar una línea. Until solo aplica a "no
 // entregado".
@@ -49,10 +35,14 @@ type Hold struct {
 	Until  *time.Time
 }
 
-// evaluate dice si la línea aparta stock; nil = no. applied es, por flujo,
-// cuándo empezó a leer la última sincronización de stock aplicada. El orden de
-// las reglas es el del ADR 0014.
-func evaluate(c mysqlInfra.StockHoldCandidate, applied map[string]time.Time, now time.Time) *Hold {
+// paymentReturned: el pago se rechazó o se devolvió completo.
+func paymentReturned(c mysqlInfra.StockHoldCandidate) bool {
+	return c.PaymentStatus == salesApp.PaymentRejected || c.PaymentStatus == salesApp.PaymentRefunded
+}
+
+// evaluate dice si la línea aparta stock; nil = no. El orden de las reglas es el
+// del ADR 0014.
+func evaluate(c mysqlInfra.StockHoldCandidate, now time.Time) *Hold {
 	channel := strings.ToUpper(strings.TrimSpace(c.ChannelCode))
 	external := strings.ToLower(strings.TrimSpace(c.ExternalStatus))
 
@@ -62,19 +52,9 @@ func evaluate(c mysqlInfra.StockHoldCandidate, applied map[string]time.Time, now
 
 	delivered := c.ShippingStatus == salesApp.ShippingDelivered ||
 		(channel == channelOdoo && c.ShippingStatus == salesApp.ShippingShipped)
+	// El cliente ya la tiene.
 	if delivered {
-		feed := feedForSource(c.SourceCode)
-		if feed == "" && c.ProductID != nil {
-			return nil
-		}
-		detected := c.LastSyncedAt
-		if c.DeliveredDetectedAt != nil {
-			detected = *c.DeliveredDetectedAt
-		}
-		if startedAt, ok := applied[feed]; ok && startedAt.After(detected) {
-			return nil
-		}
-		return &Hold{Reason: ReasonAwaitingStockSync}
+		return nil
 	}
 
 	if c.ShippingStatus == salesApp.ShippingNotDelivered || c.NotDeliveredDetectedAt != nil {
@@ -93,7 +73,7 @@ func evaluate(c mysqlInfra.StockHoldCandidate, applied map[string]time.Time, now
 		return nil
 	}
 	shipped := c.ShippingStatus == salesApp.ShippingShipped
-	if !shipped && (c.PaymentStatus == salesApp.PaymentRejected || c.PaymentStatus == salesApp.PaymentRefunded) {
+	if !shipped && paymentReturned(c) {
 		return nil
 	}
 	if c.ShippingStatus == salesApp.ShippingNotApplicable {

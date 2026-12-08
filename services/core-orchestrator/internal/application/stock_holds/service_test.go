@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"core-orchestrator/internal/domain"
 	mysqlInfra "core-orchestrator/internal/infrastructure/mysql"
 )
 
@@ -21,7 +20,7 @@ func candidate(change func(*mysqlInfra.StockHoldCandidate)) mysqlInfra.StockHold
 	c := mysqlInfra.StockHoldCandidate{
 		ChannelCode: "MERCADOLIBRE", OrderStatus: "confirmed", PaymentStatus: "paid",
 		ShippingStatus: "ready_to_ship", LastSyncedAt: testNow, ProductID: &id,
-		SourceCode: "DYNAMICS", Quantity: 1,
+		Quantity: 1,
 	}
 	if change != nil {
 		change(&c)
@@ -30,7 +29,6 @@ func candidate(change func(*mysqlInfra.StockHoldCandidate)) mysqlInfra.StockHold
 }
 
 func TestEvaluate(t *testing.T) {
-	applied := map[string]time.Time{domain.ErpFeedStock: *at(1), domain.ErpFeedNissanStock: *at(5)}
 	type c = mysqlInfra.StockHoldCandidate
 
 	cases := []struct {
@@ -47,15 +45,9 @@ func TestEvaluate(t *testing.T) {
 		{"envío cancelado", func(x *c) { x.ShippingStatus = "cancelled" }, ""},
 		{"reembolsada antes de enviar", func(x *c) { x.PaymentStatus = "refunded" }, ""},
 		{"reembolsada ya en camino", func(x *c) { x.PaymentStatus, x.ShippingStatus = "refunded", "shipped" }, ReasonInTransit},
-		{"entregada antes de la sincronización", func(x *c) { x.ShippingStatus, x.DeliveredDetectedAt = "delivered", at(3) }, ""},
-		{"entregada después de la sincronización", func(x *c) { x.ShippingStatus, x.DeliveredDetectedAt = "delivered", at(0) }, ReasonAwaitingStockSync},
-		{"cada fuente usa su flujo", func(x *c) {
-			x.ShippingStatus, x.DeliveredDetectedAt, x.SourceCode = "delivered", at(3), "NISSAN"
-		}, ReasonAwaitingStockSync},
-		{"producto sin fuente", func(x *c) { x.ShippingStatus, x.SourceCode = "delivered", "" }, ""},
-		{"enviado en Odoo es entregado", func(x *c) {
-			x.ChannelCode, x.ShippingStatus, x.DeliveredDetectedAt = "ODOO", "shipped", at(3)
-		}, ""},
+		{"entregada", func(x *c) { x.ShippingStatus = "delivered" }, ""},
+		{"entregada y luego reembolsada", func(x *c) { x.PaymentStatus, x.ShippingStatus = "refunded", "delivered" }, ""},
+		{"enviado en Odoo es entregado", func(x *c) { x.ChannelCode, x.ShippingStatus = "ODOO", "shipped" }, ""},
 		{"no entregado reciente", func(x *c) { x.ShippingStatus, x.NotDeliveredDetectedAt = "not_delivered", at(9) }, ReasonNotDelivered},
 		{"no entregado vencido", func(x *c) { x.ShippingStatus, x.NotDeliveredDetectedAt = "not_delivered", at(10) }, ""},
 		{"no entregado y luego cancelado", func(x *c) {
@@ -68,7 +60,7 @@ func TestEvaluate(t *testing.T) {
 
 	for _, tc := range cases {
 		got := ""
-		if hold := evaluate(candidate(tc.change), applied, testNow); hold != nil {
+		if hold := evaluate(candidate(tc.change), testNow); hold != nil {
 			got = hold.Reason
 		}
 		if got != tc.want {
@@ -81,11 +73,7 @@ type fakeRepository struct {
 	candidates []mysqlInfra.StockHoldCandidate
 }
 
-func (f fakeRepository) AppliedStockSyncs(context.Context) (map[string]time.Time, error) {
-	return nil, nil
-}
-
-func (f fakeRepository) ListCandidates(context.Context, int64, time.Time) ([]mysqlInfra.StockHoldCandidate, error) {
+func (f fakeRepository) ListCandidates(context.Context, int64) ([]mysqlInfra.StockHoldCandidate, error) {
 	return f.candidates, nil
 }
 

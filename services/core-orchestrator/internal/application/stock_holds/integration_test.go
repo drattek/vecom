@@ -20,7 +20,6 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 
 	channelListingsApp "core-orchestrator/internal/application/channel_listings"
-	"core-orchestrator/internal/domain"
 	mysqlInfra "core-orchestrator/internal/infrastructure/mysql"
 )
 
@@ -49,7 +48,6 @@ func TestIntegrationStockHolds(t *testing.T) {
 	for _, table := range []string{"ecom_sale_items", "ecom_sale_charges", "ecom_sale_payments", "ecom_sale_shipments", "ecom_sales"} {
 		exec("DELETE FROM " + table)
 	}
-	exec("UPDATE ecom_erp_sync_state SET last_applied_started_at = NULL")
 
 	suffix := time.Now().Format("150405.000000")
 	user := exec("INSERT INTO ecom_api_user (username, password_hash) VALUES (?, 'x')", "h"+suffix)
@@ -140,27 +138,8 @@ func TestIntegrationStockHolds(t *testing.T) {
 		}
 	}
 
-	// Sin sincronización de stock aplicada: todo menos Full.
-	reserved(2 + 1 + 1 + 1 + 1)
-
-	states := mysqlInfra.NewErpSyncStateRepository(db)
-	apply := func(feed string, at time.Time) {
-		t.Helper()
-		if err := states.RecordStockApplied(ctx, feed, at); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Una lectura que empezó antes de detectar la entrega no libera.
-	apply(domain.ErpFeedStock, detected.Add(-time.Hour))
-	reserved(6)
-	apply(domain.ErpFeedStock, now)
-	reserved(4)
-	// La marca nunca retrocede.
-	apply(domain.ErpFeedStock, detected.Add(-time.Hour))
-	reserved(4)
-	// Con ambos flujos aplicados se activa el descarte en la consulta.
-	apply(domain.ErpFeedNissanStock, now)
-	reserved(4)
+	// Las entregadas y Full no apartan.
+	reserved(2 + 1 + 1)
 
 	report, err := service.Report(ctx)
 	if err != nil {

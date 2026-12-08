@@ -18,12 +18,11 @@ type settingsStore interface {
 
 // reservedByOwnChannel: Odoo ya aparta por su cuenta sus pedidos confirmados
 // sin entregar, porque lo que se le escribe es la existencia física. Un pedido
-// sin confirmar no lo aparta, y uno entregado ya lo descontó.
+// sin confirmar no lo aparta.
 func reservedByOwnChannel(line *Line, connectionID int64) bool {
 	return line.ConnectionID == connectionID &&
 		strings.EqualFold(line.ChannelCode, channelOdoo) &&
-		line.OrderStatus == salesApp.OrderConfirmed &&
-		line.Reason != ReasonAwaitingStockSync
+		line.OrderStatus == salesApp.OrderConfirmed
 }
 
 // reservedFor es lo que se resta de la existencia al enviar a connectionID.

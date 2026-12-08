@@ -32,7 +32,7 @@ Se evalúa en este orden; manda la primera que aplique.
 |---|---|---|
 | 1 | MercadoLibre Full (`logistic_type = fulfillment`) | No |
 | 2 | Pedido de Odoo en borrador | No |
-| 3 | Entregado (en Odoo, "enviado" cuenta como entregado) | Hasta la siguiente sincronización de stock |
+| 3 | Entregado (en Odoo, "enviado" cuenta como entregado) | No, de inmediato |
 | 4 | No entregado, aunque después se cancele o reembolse | 10 días desde que se detecta |
 | 5 | Venta o envío cancelado | No |
 | 6 | Pago rechazado o reembolsado antes de enviarse | No |
@@ -43,19 +43,17 @@ Se evalúa en este orden; manda la primera que aplique.
 No hay liberación manual ni caducidad: fuera de los casos anteriores, la venta
 sigue apartada hasta que cambie su estado en la plataforma.
 
-### Liberación tras la entrega
+### Liberación al entregar
 
-Una venta entregada se libera cuando se aplica una sincronización de stock que
-**empezó a leer después** de que se detectó la entrega: `stock` para productos
-de DYNAMICS y `nissan_stock` para los de NISSAN. Un producto sin fuente se
-libera al entregarse.
+Una venta entregada deja de apartar en cuanto se lee su estado. Reemplaza la
+regla inicial de esperar a la siguiente sincronización de stock: el negocio
+prefiere liberar de inmediato. Consecuencia: hasta que se lea de nuevo el stock
+del ERP o Nissan, la existencia aún incluye la pieza entregada y los canales
+pueden ofrecerla.
 
-- `synapse-bridge` agrega `startedAt` (milisegundos) a `SyncCompletedEvent`.
-- Si el evento no la trae (bridge anterior), se usa la hora en que el core
-  empezó a procesarlo menos 2 horas.
-- La marca se guarda en `ecom_erp_sync_state.last_applied_started_at`.
-- `ecom_sales.delivered_detected_at` y `not_delivered_detected_at` guardan
-  cuándo se vio cada estado por primera vez.
+`ecom_sales.not_delivered_detected_at` guarda cuándo se vio el "no entregado".
+`delivered_detected_at`, `ecom_erp_sync_state.last_applied_started_at` y el
+`startedAt` del bridge se siguen registrando, pero ya no deciden nada.
 
 ### Qué se envía a cada canal
 
@@ -65,8 +63,7 @@ libera al entregarse.
   publicación no descuenta las demás publicaciones del producto.
 - Odoo: existencia menos lo apartado por otras conexiones. Se escribe
   `qty_available` (existencia física) y Odoo aparta aparte sus pedidos
-  confirmados sin entregar. Sus pedidos sin confirmar y sus ventas ya
-  entregadas (hasta que el ERP las registre) sí se restan.
+  confirmados sin entregar. Sus pedidos sin confirmar sí se restan.
 
 Todos los envíos y publicaciones usan la misma función de disponible. Si no se
 puede calcular, no se envía stock: nunca se cae de vuelta a la existencia sin
@@ -108,8 +105,8 @@ hora de los resúmenes y solo con las notificaciones activadas.
   confirmados.
 - Un pedido de Odoo con entrega parcial aparta la cantidad completa hasta que se
   entrega todo.
-- Si el ERP se captura después de la siguiente sincronización de stock, la pieza
-  se muestra disponible hasta la que sí la traiga.
+- Una pieza entregada puede ofrecerse de nuevo hasta que el ERP o Nissan la
+  descuenten y se lea ese stock.
 - A los 10 días, un "no entregado" se libera aunque el paquete no haya regresado.
 - Las órdenes de MercadoLibre sin envío no llegan a "entregado" con los datos
   que hoy se leen; hay que revisarlo con un caso real.

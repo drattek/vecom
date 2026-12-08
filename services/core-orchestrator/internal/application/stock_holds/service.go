@@ -6,13 +6,11 @@ import (
 	"sort"
 	"time"
 
-	"core-orchestrator/internal/domain"
 	mysqlInfra "core-orchestrator/internal/infrastructure/mysql"
 )
 
 type repository interface {
-	AppliedStockSyncs(ctx context.Context) (map[string]time.Time, error)
-	ListCandidates(ctx context.Context, productID int64, releasedBefore time.Time) ([]mysqlInfra.StockHoldCandidate, error)
+	ListCandidates(ctx context.Context, productID int64) ([]mysqlInfra.StockHoldCandidate, error)
 }
 
 type Service struct {
@@ -71,11 +69,7 @@ type ProductHolds struct {
 }
 
 func (s *Service) holds(ctx context.Context, productID int64) ([]mysqlInfra.StockHoldCandidate, []*Line, error) {
-	applied, err := s.repository.AppliedStockSyncs(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	candidates, err := s.repository.ListCandidates(ctx, productID, releasedBefore(applied))
+	candidates, err := s.repository.ListCandidates(ctx, productID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -84,7 +78,7 @@ func (s *Service) holds(ctx context.Context, productID int64) ([]mysqlInfra.Stoc
 	kept := make([]mysqlInfra.StockHoldCandidate, 0, len(candidates))
 	lines := make([]*Line, 0, len(candidates))
 	for _, c := range candidates {
-		hold := evaluate(c, applied, now)
+		hold := evaluate(c, now)
 		if hold == nil {
 			continue
 		}
@@ -92,20 +86,6 @@ func (s *Service) holds(ctx context.Context, productID int64) ([]mysqlInfra.Stoc
 		lines = append(lines, toLine(c, hold))
 	}
 	return kept, lines, nil
-}
-
-// releasedBefore es la fecha antes de la cual cualquier entrega ya quedó
-// cubierta, sea cual sea la fuente del producto; cero si falta algún flujo.
-func releasedBefore(applied map[string]time.Time) time.Time {
-	erp, hasErp := applied[domain.ErpFeedStock]
-	nissan, hasNissan := applied[domain.ErpFeedNissanStock]
-	if !hasErp || !hasNissan {
-		return time.Time{}
-	}
-	if nissan.Before(erp) {
-		return nissan
-	}
-	return erp
 }
 
 func toLine(c mysqlInfra.StockHoldCandidate, hold *Hold) *Line {
