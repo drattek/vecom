@@ -470,6 +470,16 @@ func main() {
 	channelListingsService.RegisterCloser("MERCADOLIBRE", mercadoLibreProductSyncService)
 	channelListingsService.RegisterFullRefresher("ODOO", odooProductSyncService)
 
+	// Stock apartado por ventas sin entregar (ADR 0014): todo envío de stock
+	// resta lo apartado cuando se activa desde Ventas → Stock apartado.
+	stockHoldPushRepository := mysqlInfra.NewStockHoldPushRepository(db)
+	stockHoldsService := stockHoldsApp.NewService(mysqlInfra.NewStockHoldsRepository(db), stockHoldPushRepository)
+	mercadoLibreProductSyncService.SetStockAvailability(stockHoldsService)
+	odooProductSyncService.SetStockAvailability(stockHoldsService)
+	channelListingsService.SetStockAvailability(stockHoldsService)
+	stockHoldsPublisher := stockHoldsApp.NewPublisher(stockHoldsService, stockHoldPushRepository, channelListingsService)
+	go safe.Supervise(bgCtx, "stock holds push", stockHoldsPublisher.Start)
+
 	// Listing discovery: once a day scans every product that is ready to
 	// publish (stock, effective price > 0, cover image, category, brand) and
 	// enqueues an ecom_channel_sync_queue 'listing' row for each connection
@@ -799,6 +809,12 @@ func main() {
 		odooRateLimiter,
 	))
 	go safe.Supervise(bgCtx, "sales sync", salesSyncService.Start)
+
+	// Aviso diario de ventas antiguas que siguen apartando stock (ADR 0014).
+	staleStockHolds := stockHoldsApp.NewStaleChecker(stockHoldsService, salesSyncService)
+	go safe.Supervise(bgCtx, "notifications stale stock holds", func(ctx context.Context) {
+		notificationsService.ScheduleStaleHolds(ctx, staleStockHolds)
+	})
 	salesHandler := httpHandler.NewSalesHandler(
 		salesApp.NewQueryService(mysqlInfra.NewSalesViewRepository(db)),
 		salesSyncService,
@@ -880,7 +896,7 @@ func main() {
 		mercadoLibreOAuthHandler,
 		notificationHandler,
 		meliOfficialStoresHandler,
-		httpHandler.NewStockHoldsHandler(stockHoldsApp.NewService(mysqlInfra.NewStockHoldsRepository(db))),
+		httpHandler.NewStockHoldsHandler(stockHoldsService, stockHoldsPublisher),
 	)
 
 	server := &http.Server{

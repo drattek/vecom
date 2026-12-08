@@ -14,6 +14,7 @@ import (
 	channelAttributeValuesApp "core-orchestrator/internal/application/channel_attribute_values"
 	pricingApp "core-orchestrator/internal/application/pricing"
 	mercadoLibreInfra "core-orchestrator/internal/infrastructure/marketplace/mercadolibre"
+	"core-orchestrator/internal/domain"
 	mysqlInfra "core-orchestrator/internal/infrastructure/mysql"
 )
 
@@ -119,6 +120,8 @@ type UploadResult struct {
 // allows_multiple_listings flag — Upload enforces it before ever calling
 // out to MercadoLibre.
 type MercadoLibreProductSyncService struct {
+	// stockAvailability puede ser nil: se envía la existencia tal cual.
+	stockAvailability domain.StockAvailability
 	// moderationsHandler y usersHandler: motivo de los cierres (ADR 0012).
 	moderationsHandler *mercadoLibreInfra.ModerationsHandler
 	usersHandler       *mercadoLibreInfra.UsersHandler
@@ -467,9 +470,9 @@ func (s *MercadoLibreProductSyncService) Refresh(ctx context.Context, product *m
 	}
 	finalPrice = applyPinnedSKUPriceOverride(product.SKU, finalPrice)
 
-	qtyAvailable := 0
-	for _, stock := range stocks {
-		qtyAvailable += stock.AvailableQty
+	qtyAvailable, err := s.availableStock(ctx, product.ID, connectionID, stocks)
+	if err != nil {
+		return false, err
 	}
 
 	// Short-circuit when the listing is already paused by our own zero-stock
@@ -676,9 +679,9 @@ func (s *MercadoLibreProductSyncService) resync(ctx context.Context, product *my
 	}
 	finalPrice = applyPinnedSKUPriceOverride(product.SKU, finalPrice)
 
-	qtyAvailable := 0
-	for _, stock := range stocks {
-		qtyAvailable += stock.AvailableQty
+	qtyAvailable, err := s.availableStock(ctx, product.ID, connectionID, stocks)
+	if err != nil {
+		return false, err
 	}
 
 	// The manual resync is mandatory: it is never skipped because of the
@@ -1242,7 +1245,7 @@ func (s *MercadoLibreProductSyncService) resolvePriceStockAndToken(ctx context.C
 	log.Printf("mercadolibre: product %d — base price=%.2f, final price=%.2f", productID, basePrice, finalPrice)
 
 	log.Printf("mercadolibre: product %d — summing stock", productID)
-	qtyAvailable, err = s.sumAvailableStock(ctx, productID)
+	qtyAvailable, err = s.sumAvailableStock(ctx, productID, connectionID)
 	if err != nil {
 		return 0, 0, "", fmt.Errorf("error summing stock for product %d: %w", productID, err)
 	}
@@ -2041,18 +2044,34 @@ func (s *MercadoLibreProductSyncService) UpdatePricesAndStock(ctx context.Contex
 	return &UpdatePricesStockResult{Results: results}, nil
 }
 
-func (s *MercadoLibreProductSyncService) sumAvailableStock(ctx context.Context, productID int64) (int, error) {
+func (s *MercadoLibreProductSyncService) sumAvailableStock(ctx context.Context, productID, connectionID int64) (int, error) {
 	stocks, err := s.productStockRepository.FindByProductID(ctx, productID)
 	if err != nil {
 		return 0, err
 	}
+	return s.availableStock(ctx, productID, connectionID, stocks)
+}
 
-	total := 0
-	for _, stock := range stocks {
-		total += stock.AvailableQty
+// availableStock es lo que se envía a connectionID: la existencia menos lo
+// apartado.
+func (s *MercadoLibreProductSyncService) availableStock(ctx context.Context, productID, connectionID int64, stocks []mysqlInfra.ProductStockDTO) (int, error) {
+	total := physicalStock(stocks)
+	if s.stockAvailability == nil {
+		return total, nil
 	}
+	return s.stockAvailability.Available(ctx, productID, connectionID, total)
+}
 
-	return total, nil
+// SetStockAvailability resta lo apartado por ventas sin entregar (ADR 0014).
+// Llamar antes de atender peticiones.
+func (s *MercadoLibreProductSyncService) SetStockAvailability(availability domain.StockAvailability) {
+	s.stockAvailability = availability
+}
+
+// PushStock implements channel_listings.StockPusher: price and stock only, never
+// the title.
+func (s *MercadoLibreProductSyncService) PushStock(ctx context.Context, product *mysqlInfra.ProductDTO, connectionID int64, listing *mysqlInfra.ChannelProductMapDTO) (bool, error) {
+	return s.ResyncPriceStock(ctx, product, connectionID, listing)
 }
 
 // ChannelProductMapStatusResultItem reports the outcome of refreshing a

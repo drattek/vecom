@@ -17,16 +17,18 @@ type repository interface {
 
 type Service struct {
 	repository repository
+	settings   settingsStore
 	now        func() time.Time
 }
 
-func NewService(repo *mysqlInfra.StockHoldsRepository) *Service {
-	return &Service{repository: repo, now: time.Now}
+func NewService(repo *mysqlInfra.StockHoldsRepository, settings *mysqlInfra.StockHoldPushRepository) *Service {
+	return &Service{repository: repo, settings: settings, now: time.Now}
 }
 
 // Line es una línea de venta que aparta stock.
 type Line struct {
 	SaleID         int64      `json:"saleId"`
+	ExternalID     string     `json:"-"`
 	ConnectionID   int64      `json:"connectionId"`
 	ConnectionName string     `json:"connectionName"`
 	ChannelCode    string     `json:"channelCode"`
@@ -116,7 +118,7 @@ func toLine(c mysqlInfra.StockHoldCandidate, hold *Hold) *Line {
 		sku, title = c.ItemSKU, c.ItemTitle
 	}
 	return &Line{
-		SaleID: c.SaleID, ConnectionID: c.ConnectionID, ConnectionName: c.ConnectionName,
+		SaleID: c.SaleID, ExternalID: c.ExternalID, ConnectionID: c.ConnectionID, ConnectionName: c.ConnectionName,
 		ChannelCode: c.ChannelCode, ChannelName: c.ChannelName, Folio: folio, OrderedAt: c.OrderedAt,
 		OrderStatus: c.OrderStatus, PaymentStatus: c.PaymentStatus, ShippingStatus: c.ShippingStatus,
 		ProductID: c.ProductID, SKU: sku, Title: title, Quantity: c.Quantity,

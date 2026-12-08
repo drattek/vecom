@@ -16,6 +16,7 @@ const (
 	TypeNewQuestion         = "new_question"
 	TypeMeliRefreshFinished = "meli_refresh_finished"
 	TypeOdooRefreshFinished = "odoo_refresh_finished"
+	TypeStaleStockHolds     = "stale_stock_holds"
 )
 
 // Cuándo se envía cada aviso.
@@ -93,6 +94,12 @@ var catalog = []Definition{
 		Type: TypeNewSale, Group: "Ventas", Delivery: DeliveryAfterSync, Active: true,
 		Label:       "Venta nueva",
 		Description: "Un mensaje por cada venta, sin datos del cliente, cuando la sincronización la registra.",
+		Permissions: []string{"sales.view"},
+	},
+	{
+		Type: TypeStaleStockHolds, Group: "Ventas", Delivery: DeliveryDailySummary, Active: true,
+		Label:       "Ventas antiguas que siguen apartando stock",
+		Description: "Ventas de más de 90 días sin entregar, para corregir su estado en la plataforma.",
 		Permissions: []string{"sales.view"},
 	},
 	{

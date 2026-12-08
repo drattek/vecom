@@ -81,8 +81,17 @@ func (s *MercadoLibreProductSyncService) PushImportedListing(ctx context.Context
 		return result
 	}
 	if qtyAvailable <= 0 {
-		result.PriceStockSkippedReason = "el producto no tiene stock"
-		return result
+		// Sin existencia se omite; con la existencia apartada sí hay que enviar 0.
+		stocks, err := s.productStockRepository.FindByProductID(ctx, product.ID)
+		if err != nil {
+			result.PriceStockError = err.Error()
+			return result
+		}
+		if physicalStock(stocks) <= 0 {
+			result.PriceStockSkippedReason = "el producto no tiene stock"
+			return result
+		}
+		qtyAvailable = 0
 	}
 
 	if err := s.itemsHandler.UpdateItem(ctx, mercadoLibreInfra.UpdateItemRequest{

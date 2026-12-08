@@ -27,6 +27,7 @@ import (
 	"github.com/joho/godotenv"
 
 	meliReportApp "core-orchestrator/internal/application/meli_report"
+	stockHoldsApp "core-orchestrator/internal/application/stock_holds"
 	pricingApp "core-orchestrator/internal/application/pricing"
 	syncApp "core-orchestrator/internal/application/sync"
 	"core-orchestrator/internal/config"
@@ -110,6 +111,14 @@ func run(envFile string, connectionID int64, rate int, output string) error {
 	}
 	if len(listings) == 0 {
 		return errors.New("no hay publicaciones de MercadoLibre que comparar")
+	}
+	holds := stockHoldsApp.NewService(mysqlInfra.NewStockHoldsRepository(db), mysqlInfra.NewStockHoldPushRepository(db))
+	for i := range listings {
+		available, err := holds.Available(ctx, listings[i].ProductID, listings[i].ConnectionID, listings[i].Stock)
+		if err != nil {
+			return err
+		}
+		listings[i].Stock = available
 	}
 	fmt.Fprintf(os.Stderr, "%d publicaciones por comparar.\n", len(listings))
 

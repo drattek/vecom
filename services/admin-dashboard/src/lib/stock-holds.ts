@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 
 import { apiClient } from "@/lib/api"
@@ -70,5 +70,37 @@ export function useStockHoldsReport() {
             const response = await apiClient.get("/api/sales/stock-holds")
             return holdsReportSchema.parse(response.data)
         },
+    })
+}
+
+const pushStatusSchema = z.object({
+    enabled: z.boolean(),
+    pending: z.number(),
+    failed: z.number(),
+    lastError: z.string().nullable(),
+})
+
+const PUSH_KEY = ["sales", "stock-holds", "push"]
+
+export function useStockHoldPush() {
+    return useQuery({
+        queryKey: PUSH_KEY,
+        retry: false,
+        refetchInterval: 30_000,
+        queryFn: async () => {
+            const response = await apiClient.get("/api/sales/stock-holds/push")
+            return pushStatusSchema.parse(response.data)
+        },
+    })
+}
+
+export function useSetStockHoldPush() {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: async (enabled: boolean) => {
+            const response = await apiClient.put("/api/sales/stock-holds/push", { enabled })
+            return pushStatusSchema.parse(response.data)
+        },
+        onSuccess: (status) => queryClient.setQueryData(PUSH_KEY, status),
     })
 }

@@ -26,6 +26,7 @@ import (
 	"time"
 	"unicode"
 
+	"core-orchestrator/internal/domain"
 	mysqlInfra "core-orchestrator/internal/infrastructure/mysql"
 )
 
@@ -184,12 +185,49 @@ type PriceStockResyncer interface {
 	ResyncPriceStock(ctx context.Context, product *mysqlInfra.ProductDTO, connectionID int64, listing *mysqlInfra.ChannelProductMapDTO) (bool, error)
 }
 
+// StockPusher is implemented by a channel's registered Refresher to push price
+// and stock of one listing right away, without the changed-since-last-sync
+// gate (ADR 0014).
+type StockPusher interface {
+	PushStock(ctx context.Context, product *mysqlInfra.ProductDTO, connectionID int64, listing *mysqlInfra.ChannelProductMapDTO) (bool, error)
+}
+
+// PushProductStock sends price and stock to every listing of productID on
+// connectionID. One listing failing doesn't stop the others.
+func (s *Service) PushProductStock(ctx context.Context, productID, connectionID int64) (*RefreshListingsResult, error) {
+	connection, err := s.channelConnectionRepository.FindByID(ctx, connectionID)
+	if err != nil {
+		return nil, fmt.Errorf("error loading connection %d: %w", connectionID, err)
+	}
+	channel, err := s.channelRepository.FindByID(ctx, connection.ChannelID)
+	if err != nil {
+		return nil, fmt.Errorf("error loading channel %d: %w", connection.ChannelID, err)
+	}
+	pusher, ok := s.refreshers[normalizeChannelCode(channel.Code)].(StockPusher)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrNoRefresherForChannel, channel.Code)
+	}
+	listings, err := s.channelProductMapRepository.FindAllByProductAndConnection(ctx, productID, connectionID)
+	if err != nil {
+		return nil, fmt.Errorf("error loading channel product map for product %d, connection %d: %w", productID, connectionID, err)
+	}
+	results := make([]RefreshOutcome, 0, len(listings))
+	for i := range listings {
+		if listings[i].Status == "closed" {
+			continue
+		}
+		results = append(results, s.resyncOne(ctx, pusher.PushStock, stockHoldDetail, &listings[i]))
+	}
+	return &RefreshListingsResult{Results: results}, nil
+}
+
 // resyncFunc is the per-listing push resyncOne runs.
 type resyncFunc func(ctx context.Context, product *mysqlInfra.ProductDTO, connectionID int64, listing *mysqlInfra.ChannelProductMapDTO) (bool, error)
 
 const (
 	resyncFullDetail       = "resincronización completa"
 	resyncPriceStockDetail = "resincronización de precio y stock"
+	stockHoldDetail        = "stock actualizado por ventas sin entregar"
 )
 
 // CompatibilitiesSyncer is optionally implemented by the same service that
@@ -287,6 +325,8 @@ type CreateListingsResult struct {
 // registered for it. Register additional marketplaces by calling Register
 // with their ecom_channels.code — the batch/dispatch logic never changes.
 type Service struct {
+	// stockAvailability puede ser nil: se usa la existencia tal cual.
+	stockAvailability domain.StockAvailability
 	db                                    *sql.DB
 	productRepository                     *mysqlInfra.ProductRepository
 	productImagesRepository               *mysqlInfra.ProductImagesRepository
@@ -530,7 +570,7 @@ func (s *Service) PublishQueuedProduct(ctx context.Context, productID, connectio
 		return nil, err
 	}
 
-	availableStock, err := s.sumAvailableStock(ctx, product.ID)
+	availableStock, err := s.sumAvailableStock(ctx, product.ID, connection.ID)
 	if err != nil {
 		return nil, fmt.Errorf("error checking product stock: %w", err)
 	}
@@ -1112,7 +1152,7 @@ func (s *Service) resolveImageSource(ctx context.Context, member *mysqlInfra.Pro
 // the outcome just carries the reason in Error. It is not enqueued for retry:
 // ListingDiscoveryScheduler picks the product up on its own once it is ready.
 func (s *Service) processChainMember(ctx context.Context, publisher Publisher, connection *mysqlInfra.ChannelConnectionDTO, member *mysqlInfra.ProductDTO, chain []*mysqlInfra.ProductDTO, officialStoreID *int64) []ListingOutcome {
-	availableStock, err := s.sumAvailableStock(ctx, member.ID)
+	availableStock, err := s.sumAvailableStock(ctx, member.ID, connection.ID)
 	if err != nil {
 		msg := fmt.Sprintf("error checking product stock: %v", err)
 		log.Printf("channel_listings: publish sku=%s connection=%d skipped: %s", member.SKU, connection.ID, msg)
@@ -1306,7 +1346,13 @@ func (s *Service) publishOne(ctx context.Context, publisher Publisher, product *
 	return outcome
 }
 
-func (s *Service) sumAvailableStock(ctx context.Context, productID int64) (int, error) {
+// SetStockAvailability resta lo apartado por ventas sin entregar (ADR 0014).
+// Llamar antes de atender peticiones.
+func (s *Service) SetStockAvailability(availability domain.StockAvailability) {
+	s.stockAvailability = availability
+}
+
+func (s *Service) sumAvailableStock(ctx context.Context, productID, connectionID int64) (int, error) {
 	stocks, err := s.productStockRepository.FindByProductID(ctx, productID)
 	if err != nil {
 		return 0, err
@@ -1317,6 +1363,9 @@ func (s *Service) sumAvailableStock(ctx context.Context, productID int64) (int, 
 		total += stock.AvailableQty
 	}
 
+	if s.stockAvailability != nil {
+		return s.stockAvailability.Available(ctx, productID, connectionID, total)
+	}
 	return total, nil
 }
 

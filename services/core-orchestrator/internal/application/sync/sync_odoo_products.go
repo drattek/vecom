@@ -17,6 +17,7 @@ import (
 	channelListingsApp "core-orchestrator/internal/application/channel_listings"
 	pricingApp "core-orchestrator/internal/application/pricing"
 	odooInfra "core-orchestrator/internal/infrastructure/marketplace/odoo"
+	"core-orchestrator/internal/domain"
 	mysqlInfra "core-orchestrator/internal/infrastructure/mysql"
 	"core-orchestrator/internal/workers"
 )
@@ -85,6 +86,8 @@ const odooRefreshPriceStockGateEnabled = true
 // (duck-typed: no import from that package is needed here) — Publish creates
 // the template, Refresh pushes qty_available/list_price changes.
 type OdooProductSyncService struct {
+	// stockAvailability puede ser nil: se envía la existencia tal cual.
+	stockAvailability domain.StockAvailability
 	credentialsRepository        *mysqlInfra.ConnectionCredentialsRepository
 	settingsRepository           *mysqlInfra.ConnectionSettingsRepository
 	productRepository            *mysqlInfra.ProductRepository
@@ -258,7 +261,7 @@ func (s *OdooProductSyncService) Publish(ctx context.Context, product *mysqlInfr
 		return "", nil, nil, fmt.Errorf("error calculating final price for product %d: %w", product.ID, err)
 	}
 
-	qtyAvailable, err := s.sumAvailableStock(ctx, product.ID)
+	qtyAvailable, err := s.sumAvailableStock(ctx, product.ID, connectionID)
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("error summing stock for product %d: %w", product.ID, err)
 	}
@@ -313,7 +316,7 @@ func (s *OdooProductSyncService) Refresh(ctx context.Context, product *mysqlInfr
 		return false, fmt.Errorf("error loading stock for product %d: %w", product.ID, err)
 	}
 
-	if odooRefreshPriceStockGateEnabled && !priceOrStockChangedSince(priceUpdatedAt, stocks, listing.LastSyncedAt) {
+	if odooRefreshPriceStockGateEnabled && !forcedStockPush(ctx) && !priceOrStockChangedSince(priceUpdatedAt, stocks, listing.LastSyncedAt) {
 		return false, nil
 	}
 
@@ -346,9 +349,9 @@ func (s *OdooProductSyncService) Refresh(ctx context.Context, product *mysqlInfr
 		return false, fmt.Errorf("error calculating final price for product %d: %w", product.ID, err)
 	}
 
-	qtyAvailable := 0.0
-	for _, stock := range stocks {
-		qtyAvailable += float64(stock.AvailableQty)
+	qtyAvailable, err := s.availableStock(ctx, product.ID, connectionID, stocks)
+	if err != nil {
+		return false, err
 	}
 
 	// If we paused this listing ourselves (zero_stock) and stock still hasn't
@@ -500,9 +503,9 @@ func (s *OdooProductSyncService) Resync(ctx context.Context, product *mysqlInfra
 		return false, &odooResyncSkip{reason: "no se sincronizó: el precio final calculado con la fórmula es 0 o menor"}
 	}
 
-	qtyAvailable := 0.0
-	for _, stock := range stocks {
-		qtyAvailable += float64(stock.AvailableQty)
+	qtyAvailable, err := s.availableStock(ctx, product.ID, connectionID, stocks)
+	if err != nil {
+		return false, err
 	}
 
 	// Same zero-stock short-circuit + decision as Refresh. update() below
@@ -1753,18 +1756,42 @@ func (s *OdooProductSyncService) syncProductInfo(
 	return nil
 }
 
-func (s *OdooProductSyncService) sumAvailableStock(ctx context.Context, productID int64) (float64, error) {
+func (s *OdooProductSyncService) sumAvailableStock(ctx context.Context, productID, connectionID int64) (float64, error) {
 	stocks, err := s.productStockRepository.FindByProductID(ctx, productID)
 	if err != nil {
 		return 0, err
 	}
+	return s.availableStock(ctx, productID, connectionID, stocks)
+}
 
-	total := 0
-	for _, stock := range stocks {
-		total += stock.AvailableQty
+// availableStock es lo que se envía a connectionID: la existencia menos lo
+// apartado.
+func (s *OdooProductSyncService) availableStock(ctx context.Context, productID, connectionID int64, stocks []mysqlInfra.ProductStockDTO) (float64, error) {
+	total := physicalStock(stocks)
+	if s.stockAvailability == nil {
+		return float64(total), nil
 	}
+	available, err := s.stockAvailability.Available(ctx, productID, connectionID, total)
+	return float64(available), err
+}
 
-	return float64(total), nil
+// SetStockAvailability resta lo apartado por ventas sin entregar (ADR 0014).
+// Llamar antes de atender peticiones.
+func (s *OdooProductSyncService) SetStockAvailability(availability domain.StockAvailability) {
+	s.stockAvailability = availability
+}
+
+type forcedStockPushKey struct{}
+
+func forcedStockPush(ctx context.Context) bool {
+	forced, _ := ctx.Value(forcedStockPushKey{}).(bool)
+	return forced
+}
+
+// PushStock implements channel_listings.StockPusher: a Refresh that is not
+// skipped for lack of a detected change.
+func (s *OdooProductSyncService) PushStock(ctx context.Context, product *mysqlInfra.ProductDTO, connectionID int64, listing *mysqlInfra.ChannelProductMapDTO) (bool, error) {
+	return s.Refresh(context.WithValue(ctx, forcedStockPushKey{}, true), product, connectionID, listing)
 }
 
 // resolveDimensions returns a product's weight (kg, same unit Odoo and

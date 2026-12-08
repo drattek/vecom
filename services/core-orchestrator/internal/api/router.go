@@ -159,6 +159,8 @@ func NewRouter(
 		protected.Put("/api/sales/sync-settings", salesHandler.UpdateSyncSettings)
 		// Stock apartado por ventas sin entregar (ADR 0014).
 		protected.Get("/api/sales/stock-holds", stockHoldsHandler.Report)
+		protected.Get("/api/sales/stock-holds/push", stockHoldsHandler.PushStatus)
+		protected.Put("/api/sales/stock-holds/push", stockHoldsHandler.SetPush)
 		protected.Get("/api/sales/{id}", salesHandler.Get)
 		protected.Get("/api/questions", questionsHandler.List)
 		protected.Get("/api/questions/sync-status", questionsHandler.SyncStatus)

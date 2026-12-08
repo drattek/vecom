@@ -5,6 +5,7 @@ import { Link } from "react-router-dom"
 import { useAuth } from "@/auth/AuthContext"
 import { PageHeader } from "@/components/PageHeader"
 import { HoldLinesTable } from "@/components/sales/HoldLinesTable"
+import { StockHoldPushPanel } from "@/components/sales/StockHoldPushPanel"
 import { getServerErrorMessage } from "@/lib/api"
 import { useStockHoldsReport } from "@/lib/stock-holds"
 
@@ -30,10 +31,11 @@ export function StockHoldsPage() {
                     </Link>
                     <h2 className="mt-1 text-xl font-semibold text-foreground">Stock apartado</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Piezas vendidas que todavía no se entregan. Solo consulta: aún no cambia el stock que se
-                        envía a los canales.
+                        Piezas vendidas que todavía no se entregan.
                     </p>
                 </div>
+
+                <StockHoldPushPanel />
 
                 {report.isLoading ? <p className="text-sm text-muted-foreground">Calculando…</p> : null}
                 {report.isError ? (

@@ -2,7 +2,7 @@ package stockholds
 
 // Prueba contra un MySQL real DESECHABLE (se omite sin la variable). Requiere
 // una base cargada con eco-architecture.sql, 2026-11-25_sales_sync.sql,
-// 2026-11-25_telegram_notifications.sql y 2026-12-07_stock_holds.sql; inserta
+// 2026-11-25_telegram_notifications.sql y los dos 2026-12-07_stock_holds*.sql; inserta
 // datos y vacía las tablas ecom_sale*. Nunca apuntarla a una base real.
 //
 //	STOCK_HOLDS_TEST_MYSQL_DSN='root:pw@tcp(127.0.0.1:33399)/ecommerce?parseTime=true&loc=Local' \
@@ -11,12 +11,15 @@ package stockholds
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
 
+	channelListingsApp "core-orchestrator/internal/application/channel_listings"
 	"core-orchestrator/internal/domain"
 	mysqlInfra "core-orchestrator/internal/infrastructure/mysql"
 )
@@ -125,7 +128,7 @@ func TestIntegrationStockHolds(t *testing.T) {
 		t.Error("falta not_delivered_detected_at")
 	}
 
-	service := NewService(mysqlInfra.NewStockHoldsRepository(db))
+	service := NewService(mysqlInfra.NewStockHoldsRepository(db), mysqlInfra.NewStockHoldPushRepository(db))
 	reserved := func(want int64) {
 		t.Helper()
 		holds, err := service.ForProduct(ctx, product)
@@ -173,4 +176,99 @@ func TestIntegrationStockHolds(t *testing.T) {
 	if _, err := sales.FindOpenExternalIDs(ctx, mercadoLibre, now.AddDate(0, 0, -90)); err != nil {
 		t.Errorf("ventas abiertas: %v", err)
 	}
+
+	// ---- Envío a canales (fase 3) ----
+	exec("DELETE FROM ecom_stock_hold_pushes")
+	exec("DELETE FROM ecom_stock_hold_settings")
+	store := mysqlInfra.NewStockHoldPushRepository(db)
+	available := func(connection int64, want int) {
+		t.Helper()
+		got, err := service.Available(ctx, product, connection, 10)
+		if err != nil || got != want {
+			t.Errorf("disponible en conexión %d = %d (%v), se esperaba %d", connection, got, err, want)
+		}
+	}
+
+	save(odoo, "odoo-open", "pending", &product, 3, detected, "")
+	available(mercadoLibre, 10) // apagado
+	for _, connection := range []int64{mercadoLibre, odoo} {
+		exec("INSERT INTO ecom_channel_product_map (product_id, connection_id, external_id, status, created_by) VALUES (?, ?, 'X1', 'synced', ?)", product, connection, user)
+	}
+	pusher := &fakePusher{}
+	publisher := NewPublisher(service, store, nil)
+	publisher.pusher = pusher
+	run := func(wantCalls int, wantPending, wantFailed int) {
+		t.Helper()
+		pusher.calls = nil
+		if err := publisher.runOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		status, err := publisher.Status(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(pusher.calls) != wantCalls || status.Pending != wantPending || status.Failed != wantFailed {
+			t.Errorf("envíos = %v, estado = %+v; se esperaba %d/%d/%d", pusher.calls, status, wantCalls, wantPending, wantFailed)
+		}
+	}
+
+	run(0, 0, 0) // apagado: no envía nada
+	for _, enabled := range []bool{false, true} {
+		if err := publisher.SetEnabled(ctx, enabled, user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	available(mercadoLibre, 3)
+	available(odoo, 6)
+
+	run(2, 0, 0)
+	run(0, 0, 0) // sin cambios
+
+	save(mercadoLibre, "new", "pending", &product, 1, now, "")
+	pusher.err = errors.New(strings.Repeat("é", 1500))
+	run(2, 0, 1)
+	run(0, 0, 1) // espera el reintento
+	exec("UPDATE ecom_stock_hold_pushes SET next_attempt_at = ?", now.Add(-time.Minute))
+	pusher.err = nil
+	run(2, 0, 0)
+
+	// Al apagar se devuelve la existencia completa.
+	if err := publisher.SetEnabled(ctx, false, user); err != nil {
+		t.Fatal(err)
+	}
+	run(2, 0, 0)
+	available(mercadoLibre, 10)
+
+	// Ventas antiguas: solo consulta cuando hay alguna.
+	refresher := &fakeRefresher{}
+	checker := NewStaleChecker(service, refresher)
+	if stale, err := checker.StaleHolds(ctx); err != nil || len(stale) != 0 || refresher.calls != 0 {
+		t.Errorf("sin antiguas: %v %v %d", stale, err, refresher.calls)
+	}
+	exec("UPDATE ecom_sales SET ordered_at = ? WHERE external_id = 'to-ship'", now.AddDate(0, 0, -91))
+	stale, err := checker.StaleHolds(ctx)
+	if err != nil || len(stale) != 1 || refresher.calls != 1 || len(refresher.ids) != 1 || refresher.ids[0] != "to-ship" {
+		t.Errorf("antiguas: %+v %v %+v", stale, err, refresher)
+	}
+}
+
+type fakePusher struct {
+	calls []int64
+	err   error
+}
+
+func (f *fakePusher) PushProductStock(_ context.Context, _, connectionID int64) (*channelListingsApp.RefreshListingsResult, error) {
+	f.calls = append(f.calls, connectionID)
+	return &channelListingsApp.RefreshListingsResult{}, f.err
+}
+
+type fakeRefresher struct {
+	calls int
+	ids   []string
+}
+
+func (f *fakeRefresher) RefreshSales(_ context.Context, _ int64, externalIDs []string) error {
+	f.calls++
+	f.ids = externalIDs
+	return nil
 }

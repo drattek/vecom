@@ -242,7 +242,7 @@ function ReservedStockCard({ productId, totalStock }: { productId?: string; tota
     return (
         <SectionCard
             title="Stock apartado por ventas"
-            description="Ventas sin entregar. Todavía no cambia el stock que se envía a los canales."
+            description="Ventas sin entregar. Se restan del stock enviado a los canales si el envío está activado en Ventas → Stock apartado."
         >
             {holds.isLoading ? (
                 <SectionState state="loading" />

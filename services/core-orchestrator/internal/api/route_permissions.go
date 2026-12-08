@@ -68,6 +68,8 @@ func buildRoutePermissions() httpHandler.RoutePolicy {
 	set("GET", "/api/sales", "sales.view")
 	set("GET", "/api/sales/{id}", "sales.view")
 	set("GET", "/api/sales/stock-holds", "sales.view")
+	// PUT de esta ruta (activar el envío a canales) queda solo para admin.
+	set("GET", "/api/sales/stock-holds/push", "sales.view")
 	set("GET", "/api/sales/sync-status", "sales.view")
 	set("POST", "/api/sales/sync", "sales.sync")
 

@@ -1,9 +1,10 @@
 # ADR 0014 — Stock apartado por ventas sin entregar
 
-- Estado: ACEPTADO (2026-12-07). Fase 1 implementada; fases 3 y 4 pendientes.
+- Estado: ACEPTADO (2026-12-07). Fases 1 y 3 implementadas; fase 4 pendiente.
 - Alcance: `core-orchestrator`, `admin-dashboard` y una marca de tiempo en
   `synapse-bridge`.
-- DDL: `infrastructure/mysql/2026-12-07_stock_holds.sql` (se ejecuta a mano).
+- DDL: `infrastructure/mysql/2026-12-07_stock_holds.sql` y después
+  `2026-12-07_stock_holds_push.sql` (se ejecutan a mano).
 - Cambia el "solo lectura" del ADR 0010 respecto al stock.
 
 ## Contexto
@@ -56,22 +57,38 @@ libera al entregarse.
 - `ecom_sales.delivered_detected_at` y `not_delivered_detected_at` guardan
   cuándo se vio cada estado por primera vez.
 
-### Qué se enviará a cada canal (fase 3)
+### Qué se envía a cada canal
 
 - MercadoLibre, cada cuenta: existencia menos **todo** lo apartado, incluidas
   sus propias ventas. La plataforma ya descontó la venta, pero el siguiente
   envío es un número absoluto que la volvería a subir; además, una venta en una
   publicación no descuenta las demás publicaciones del producto.
 - Odoo: existencia menos lo apartado por otras conexiones. Se escribe
-  `qty_available` (existencia física) y Odoo aparta aparte sus pedidos sin
-  entregar. Sus ventas ya entregadas sí se restan hasta que el ERP las
-  registre.
+  `qty_available` (existencia física) y Odoo aparta aparte sus pedidos
+  confirmados sin entregar. Sus pedidos sin confirmar y sus ventas ya
+  entregadas (hasta que el ERP las registre) sí se restan.
 
-### Ventas de más de 90 días (fase 3)
+Todos los envíos y publicaciones usan la misma función de disponible. Si no se
+puede calcular, no se envía stock: nunca se cae de vuelta a la existencia sin
+restar.
+
+### Activación y envío
+
+- Apagado por defecto; lo activa un administrador en Ventas → Stock apartado
+  (`ecom_stock_hold_settings`).
+- Cada minuto se compara, por producto, lo que debe recibir cada conexión con lo
+  último enviado (`ecom_stock_hold_pushes`). Si cambió, se envía precio y stock
+  a todas sus publicaciones sin cerrar en conexiones activas.
+- Un envío fallido se reintenta con espera creciente, hasta cada hora. Máximo 50
+  productos por vuelta.
+- Al apagarlo, se vuelve a enviar la existencia sin restar.
+
+### Ventas de más de 90 días
 
 El job de ventas deja de consultarlas a los 90 días. Un worker diario busca las
 que sigan apartando stock; solo si hay alguna, la consulta en su plataforma,
-guarda el estado y avisa por Telegram de las que sigan apartadas.
+guarda el estado y avisa por Telegram de las que sigan apartadas. Corre a la
+hora de los resúmenes y solo con las notificaciones activadas.
 
 ## Fases
 
@@ -85,6 +102,10 @@ guarda el estado y avisa por Telegram de las que sigan apartadas.
 ## Consecuencias y límites
 
 - Entre una venta y su lectura puede haber sobreventa.
+- Un producto sin precio base no recibe stock (tampoco antes de esta decisión).
+- Una publicación pausada a mano recibe el stock, pero no se reactiva.
+- Falta comprobar con datos reales cómo refleja Odoo en el sitio sus pedidos
+  confirmados.
 - Un pedido de Odoo con entrega parcial aparta la cantidad completa hasta que se
   entrega todo.
 - Si el ERP se captura después de la siguiente sincronización de stock, la pieza
