@@ -14,6 +14,15 @@ export default defineConfig(({ mode }) => {
         '@': path.resolve(__dirname, 'src'),
       },
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          // Prefijo "app-": estrena URL para saltar la copia mala de
+          // index-*.js que quedó en la caché de Cloudflare (ver nginx/).
+          entryFileNames: 'assets/app-[name]-[hash].js',
+        },
+      },
+    },
     server: {
       proxy: {
         // core-orchestrator sirve HTTPS en el puerto 443 (SERVER_PORT en .env,
