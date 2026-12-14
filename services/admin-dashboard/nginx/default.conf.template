@@ -38,7 +38,19 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    # Archivos con hash en el nombre: nunca cambian, se cachean sin límite. Si no
+    # existen responden 404 y NO index.html: durante un despliegue la versión
+    # anterior puede recibir la petición del JS nuevo, y Cloudflare guardaría ese
+    # HTML como si fuera el script (página en blanco).
+    location /assets/ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    # index.html (y las rutas de la SPA) se revalida siempre, para que un
+    # despliegue se vea sin recargar a la fuerza.
     location / {
         try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache";
     }
 }
