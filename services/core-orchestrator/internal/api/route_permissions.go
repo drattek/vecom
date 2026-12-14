@@ -9,7 +9,7 @@ import (
 // (basta uno). Un usuario admin siempre pasa.
 //
 // Default-deny: toda ruta protegida que NO aparece aquí es solo para admin.
-// Eso cubre a propósito /api/sources, /api/attributes*, /api/channel-attributes*,
+// Eso cubre a propósito /api/sources (salvo el listado), /api/attributes*, /api/channel-attributes*,
 // /api/channel-parameters*, /api/migration/*, los endpoints temp-* y debug de
 // MercadoLibre, item-lookup y borrado de movimientos de stock.
 //
@@ -100,6 +100,8 @@ func buildRoutePermissions() httpHandler.RoutePolicy {
 	}
 	set("GET", "/api/products", productReaders...)
 	set("GET", "/api/products/{id}", productReaders...)
+	// Filtro por source del listado; crear/editar/borrar sources sigue solo admin.
+	set("GET", "/api/sources", "products.view")
 	set("POST", "/api/products", "products.create")
 	set("PUT", "/api/products/{id}", "products.edit")
 	set("DELETE", "/api/products/{id}", "products.delete")

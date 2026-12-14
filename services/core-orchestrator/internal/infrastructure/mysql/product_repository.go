@@ -135,23 +135,61 @@ var productSortColumns = map[string]string{
 	"price":      "price_amount",
 }
 
-func (r *ProductRepository) FindPaginated(ctx context.Context, offset, pageSize int, sortBy, sortDir, search string, connectionID *int64, pendingOnly bool, hasImageOnly bool, unpublishedConnectionID, unpublishedChannelID, sourceID *int64) (*PaginatedProducts, error) {
+// ProductListFilter agrupa los filtros opcionales del listado de productos; el
+// valor cero no filtra nada. Se combinan todos con AND.
+type ProductListFilter struct {
+	// Search busca en sku, part_number o name.
+	Search   string
+	BrandID  *int64
+	SourceID *int64
+	// ConnectionID: mapeados a la conexión en cualquier estado menos 'closed'.
+	ConnectionID *int64
+	// PublishedConnectionID: con publicación viva en la conexión.
+	PublishedConnectionID *int64
+	// UnpublishedConnectionID / UnpublishedChannelID: sin publicación viva en la
+	// conexión / en ninguna conexión del canal.
+	UnpublishedConnectionID *int64
+	UnpublishedChannelID    *int64
+	// PendingOnly: con stock e imagen y sin publicación viva en ningún lado.
+	PendingOnly  bool
+	HasImageOnly bool
+	NoImageOnly  bool
+	// HasStock: true = stock disponible > 0, false = sin stock, nil = todos.
+	HasStock *bool
+}
+
+func (r *ProductRepository) FindPaginated(ctx context.Context, offset, pageSize int, sortBy, sortDir string, filter ProductListFilter) (*PaginatedProducts, error) {
 	// search matches sku, part_number or name (case-insensitive via the
 	// column collation). % and _ in the term are escaped so they're treated
 	// as literals, not wildcards.
 	filterClause := "WHERE deleted_at IS NULL"
 	var filterArgs []any
-	if trimmed := strings.TrimSpace(search); trimmed != "" {
+	if trimmed := strings.TrimSpace(filter.Search); trimmed != "" {
 		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(trimmed)
 		like := "%" + escaped + "%"
 		filterClause += " AND (sku LIKE ? OR part_number LIKE ? OR name LIKE ?)"
 		filterArgs = append(filterArgs, like, like, like)
 	}
-	if sourceID != nil {
+	if filter.SourceID != nil {
 		filterClause += " AND source_id = ?"
-		filterArgs = append(filterArgs, *sourceID)
+		filterArgs = append(filterArgs, *filter.SourceID)
 	}
-	if connectionID != nil {
+	if filter.BrandID != nil {
+		filterClause += " AND brand_id = ?"
+		filterArgs = append(filterArgs, *filter.BrandID)
+	}
+	// Publicado = publicación viva (synced/under_review/paused); 'pending' y
+	// 'error' no cuentan.
+	if filter.PublishedConnectionID != nil {
+		filterClause += ` AND EXISTS (
+			SELECT 1 FROM ecom_channel_product_map cpm6
+			WHERE cpm6.product_id = ecom_products.id AND cpm6.deleted_at IS NULL
+			  AND cpm6.connection_id = ?
+			  AND cpm6.status IN ('synced', 'under_review', 'paused')
+		)`
+		filterArgs = append(filterArgs, *filter.PublishedConnectionID)
+	}
+	if filter.ConnectionID != nil {
 		filterClause += ` AND EXISTS (
 			SELECT 1 FROM ecom_channel_product_map cpm2
 			WHERE cpm2.product_id = ecom_products.id
@@ -159,21 +197,21 @@ func (r *ProductRepository) FindPaginated(ctx context.Context, offset, pageSize 
 			  AND cpm2.deleted_at IS NULL
 			  AND cpm2.status <> 'closed'
 		)`
-		filterArgs = append(filterArgs, *connectionID)
+		filterArgs = append(filterArgs, *filter.ConnectionID)
 	}
 	// Unpublished = no live listing (synced/under_review/paused, same notion of
 	// "live" as pendingOnly) on the given connection, or on any connection of
 	// the given channel.
-	if unpublishedConnectionID != nil {
+	if filter.UnpublishedConnectionID != nil {
 		filterClause += ` AND NOT EXISTS (
 			SELECT 1 FROM ecom_channel_product_map cpm4
 			WHERE cpm4.product_id = ecom_products.id AND cpm4.deleted_at IS NULL
 			  AND cpm4.connection_id = ?
 			  AND cpm4.status IN ('synced', 'under_review', 'paused')
 		)`
-		filterArgs = append(filterArgs, *unpublishedConnectionID)
+		filterArgs = append(filterArgs, *filter.UnpublishedConnectionID)
 	}
-	if unpublishedChannelID != nil {
+	if filter.UnpublishedChannelID != nil {
 		filterClause += ` AND NOT EXISTS (
 			SELECT 1 FROM ecom_channel_product_map cpm5
 			JOIN ecom_channel_connections cc5 ON cc5.id = cpm5.connection_id
@@ -181,15 +219,31 @@ func (r *ProductRepository) FindPaginated(ctx context.Context, offset, pageSize 
 			  AND cc5.channel_id = ?
 			  AND cpm5.status IN ('synced', 'under_review', 'paused')
 		)`
-		filterArgs = append(filterArgs, *unpublishedChannelID)
+		filterArgs = append(filterArgs, *filter.UnpublishedChannelID)
 	}
-	if hasImageOnly {
+	if filter.HasStock != nil {
+		comparison := "<= 0"
+		if *filter.HasStock {
+			comparison = "> 0"
+		}
+		filterClause += ` AND COALESCE((
+			SELECT SUM(ps3.available_qty) FROM ecom_product_stock ps3
+			WHERE ps3.product_id = ecom_products.id
+		), 0) ` + comparison
+	}
+	if filter.NoImageOnly {
+		filterClause += ` AND NOT EXISTS (
+			SELECT 1 FROM ecom_product_images pi4
+			WHERE pi4.product_id = ecom_products.id AND pi4.deleted_at IS NULL
+		)`
+	}
+	if filter.HasImageOnly {
 		filterClause += ` AND EXISTS (
 			SELECT 1 FROM ecom_product_images pi3
 			WHERE pi3.product_id = ecom_products.id AND pi3.deleted_at IS NULL
 		)`
 	}
-	if pendingOnly {
+	if filter.PendingOnly {
 		// Pending = ready to be prepared for a channel sync: has stock and at
 		// least one image, and isn't already live somewhere — a product with
 		// an active/under_review/paused listing on any connection is excluded

@@ -39,6 +39,8 @@ más un `role_id` opcional; las cuentas técnicas (p. ej. `supabase-bridge`,
   `/api/attributes*`, `/api/channel-attributes*`, `/api/channel-parameters*`,
   `/api/migration/*`, los `temp-*`/debug de MercadoLibre, `item-lookup` y el borrado
   de movimientos de stock quedan solo-admin sin catalogarlos.
+  Excepción: `GET /api/sources` (solo el listado) lo lee `products.view` para el
+  filtro por source del listado de productos.
 - Las lecturas de catálogos (marcas, categorías, divisas, almacenes…) admiten
   también los permisos de las pantallas que las usan en formularios.
 - `GET /api/me` devuelve el usuario con sus permisos (el frontend lo refresca al cargar).

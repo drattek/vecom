@@ -32,7 +32,7 @@ export async function exportProductsToExcel(params: ExportParams, fileName: stri
     const { default: writeExcelFile } = await import("write-excel-file/browser")
     const products = await fetchAllProducts(params)
 
-    const header = ["SKU", "Número de parte", "Nombre", "Marca", "Stock", "Precio", "Moneda"].map((value) => ({
+    const header = ["SKU", "Número de parte", "Nombre", "Marca", "Stock", "Precio", "Moneda", "Canales"].map((value) => ({
         value,
         fontWeight: "bold" as const,
     }))
@@ -47,11 +47,12 @@ export async function exportProductsToExcel(params: ExportParams, fileName: stri
             { type: Number, value: product.totalStock },
             Number.isFinite(amount) ? { type: Number, value: amount, format: "#,##0.00" } : null,
             product.price ? { type: String, value: product.price.currencyCode } : null,
+            { type: String, value: product.channels.map((channel) => channel.name).join(", ") },
         ]
     })
 
     await writeExcelFile([header, ...rows], {
-        columns: [{ width: 18 }, { width: 22 }, { width: 50 }, { width: 18 }, { width: 10 }, { width: 14 }, { width: 10 }],
+        columns: [{ width: 18 }, { width: 22 }, { width: 50 }, { width: 18 }, { width: 10 }, { width: 14 }, { width: 10 }, { width: 30 }],
     }).toFile(`${fileName}.xlsx`)
 
     return products.length

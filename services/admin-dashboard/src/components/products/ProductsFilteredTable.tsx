@@ -167,13 +167,12 @@ export function ProductsFilteredTable({ queryKey, filterParams, emptyMessage, to
                             <SortableTableHead label="Marca" column="brand" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} />
                             <SortableTableHead label="Stock" column="stock" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} />
                             <SortableTableHead label="Precio" column="price" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort} />
-                            <TableHead>Acciones</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {isLoading && products.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={8} className="text-center text-muted-foreground">
+                                <TableCell colSpan={7} className="text-center text-muted-foreground">
                                     Cargando productos...
                                 </TableCell>
                             </TableRow>
@@ -181,7 +180,7 @@ export function ProductsFilteredTable({ queryKey, filterParams, emptyMessage, to
 
                         {!isLoading && products.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={8} className="text-center text-muted-foreground">
+                                <TableCell colSpan={7} className="text-center text-muted-foreground">
                                     {search ? "No hay productos que coincidan con la búsqueda." : emptyMessage}
                                 </TableCell>
                             </TableRow>
@@ -202,7 +201,6 @@ export function ProductsFilteredTable({ queryKey, filterParams, emptyMessage, to
                                 <TableCell className="tabular-nums whitespace-nowrap">
                                     {product.price ? formatPrice(product.price) : "—"}
                                 </TableCell>
-                                <TableCell></TableCell>
                             </TableRow>
                         ))}
                     </TableBody>

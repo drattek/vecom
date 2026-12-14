@@ -59,44 +59,41 @@ func (h *ProductHandler) GetProducts(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// sortBy/sortDir are optional; an unrecognized sortBy falls back to the
-	// default order (see ProductRepository.FindPaginated). search filters by
-	// sku / part_number / name; empty means no filter.
-	sortBy := r.URL.Query().Get("sortBy")
-	sortDir := r.URL.Query().Get("sortDir")
-	search := r.URL.Query().Get("search")
+	// default order (see ProductRepository.FindPaginated).
+	query := r.URL.Query()
+	sortBy := query.Get("sortBy")
+	sortDir := query.Get("sortDir")
 
-	var connectionID *int64
-	if connectionIDStr := r.URL.Query().Get("connectionId"); connectionIDStr != "" {
-		if parsedConnectionID, err := strconv.ParseInt(connectionIDStr, 10, 64); err == nil {
-			connectionID = &parsedConnectionID
+	// Los parámetros ausentes o no numéricos no filtran.
+	optionalID := func(name string) *int64 {
+		v, err := strconv.ParseInt(query.Get(name), 10, 64)
+		if err != nil {
+			return nil
 		}
+		return &v
 	}
 
-	// pending selects products that are stocked, have at least one image, and
-	// have no active/under_review/paused listing on any channel connection
-	// yet — the ones ready to be prepared for a marketplace sync.
-	pendingOnly := r.URL.Query().Get("pending") == "true"
-
-	// hasImage restricts to products with at least one image (Productos → Imágenes).
-	hasImageOnly := r.URL.Query().Get("hasImage") == "true"
-
-	// unpublishedConnectionId / unpublishedChannelId: products with no live
-	// listing on that connection / channel (Productos → Imágenes filters).
-	var unpublishedConnectionID, unpublishedChannelID *int64
-	if v, err := strconv.ParseInt(r.URL.Query().Get("unpublishedConnectionId"), 10, 64); err == nil {
-		unpublishedConnectionID = &v
-	}
-	if v, err := strconv.ParseInt(r.URL.Query().Get("unpublishedChannelId"), 10, 64); err == nil {
-		unpublishedChannelID = &v
+	// Ver ProductListFilter para el significado de cada filtro.
+	filter := mysqlInfra.ProductListFilter{
+		Search:                  query.Get("search"),
+		BrandID:                 optionalID("brandId"),
+		SourceID:                optionalID("sourceId"),
+		ConnectionID:            optionalID("connectionId"),
+		PublishedConnectionID:   optionalID("publishedConnectionId"),
+		UnpublishedConnectionID: optionalID("unpublishedConnectionId"),
+		UnpublishedChannelID:    optionalID("unpublishedChannelId"),
+		PendingOnly:             query.Get("pending") == "true",
+		HasImageOnly:            query.Get("hasImage") == "true",
+		NoImageOnly:             query.Get("noImage") == "true",
 	}
 
-	var sourceID *int64
-	if v, err := strconv.ParseInt(r.URL.Query().Get("sourceId"), 10, 64); err == nil {
-		sourceID = &v
+	if stock := query.Get("stock"); stock == "in" || stock == "out" {
+		hasStock := stock == "in"
+		filter.HasStock = &hasStock
 	}
 
 	// Get products from service
-	result, err := h.service.GetPaginatedProducts(r.Context(), offset, pageSize, sortBy, sortDir, search, connectionID, pendingOnly, hasImageOnly, unpublishedConnectionID, unpublishedChannelID, sourceID)
+	result, err := h.service.GetPaginatedProducts(r.Context(), offset, pageSize, sortBy, sortDir, filter)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal error")
 		return

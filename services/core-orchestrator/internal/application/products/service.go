@@ -47,7 +47,7 @@ func NewProductService(
 	}
 }
 
-func (s *ProductService) GetPaginatedProducts(ctx context.Context, offset, pageSize int, sortBy, sortDir, search string, connectionID *int64, pendingOnly bool, hasImageOnly bool, unpublishedConnectionID, unpublishedChannelID, sourceID *int64) (*mysqlInfra.PaginatedProducts, error) {
+func (s *ProductService) GetPaginatedProducts(ctx context.Context, offset, pageSize int, sortBy, sortDir string, filter mysqlInfra.ProductListFilter) (*mysqlInfra.PaginatedProducts, error) {
 	if offset < 0 {
 		offset = 0
 	}
@@ -60,18 +60,9 @@ func (s *ProductService) GetPaginatedProducts(ctx context.Context, offset, pageS
 		pageSize = 100
 	}
 
-	// sortBy/sortDir/search are passed through as-is; FindPaginated
-	// whitelists sortBy against the columns it supports (sku, partNumber,
-	// name), falls back to the default id ASC order for anything else, and
-	// treats an empty search as no filter. connectionID, when set, restricts
-	// the results to products mapped (ecom_channel_product_map) to that
-	// channel connection. pendingOnly restricts to products with stock and at
-	// least one image that aren't already live (synced/under_review/paused)
-	// on any connection — the ones still ready to be prepared for a channel
-	// sync. hasImageOnly restricts to products with at least one image.
-	// unpublishedConnectionID / unpublishedChannelID restrict to products with no
-	// live listing on that connection / on any connection of that channel. sourceID restricts to one source.
-	return s.repository.FindPaginated(ctx, offset, pageSize, sortBy, sortDir, search, connectionID, pendingOnly, hasImageOnly, unpublishedConnectionID, unpublishedChannelID, sourceID)
+	// sortBy/sortDir pasan tal cual: FindPaginated solo acepta las columnas de su
+	// lista y, para cualquier otra, ordena por id ASC.
+	return s.repository.FindPaginated(ctx, offset, pageSize, sortBy, sortDir, filter)
 }
 
 func (s *ProductService) GetProductByID(ctx context.Context, id int64) (*mysqlInfra.ProductDTO, error) {
