@@ -225,6 +225,9 @@ type UpdateProductVals struct {
 	PublicCategIDs       [][]any `json:"public_categ_ids,omitempty"`
 	Image1920            string  `json:"image_1920,omitempty"`
 	DescriptionEcommerce string  `json:"description_ecommerce"`
+	// DefaultCode is Odoo's "Referencia interna" (the part number, as on
+	// create); omitted when the product has no part number.
+	DefaultCode string `json:"default_code,omitempty"`
 	// VgSKU is website_vegusa's vg_sku; omitted when the product has no SKU.
 	VgSKU string `json:"vg_sku,omitempty"`
 	// VgShortDescription is website_vegusa's vg_short_description (max 255

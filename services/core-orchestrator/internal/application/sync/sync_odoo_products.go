@@ -730,6 +730,7 @@ func (s *OdooProductSyncService) update(
 		Weight:               weight,
 		Volume:               volume,
 		DescriptionEcommerce: descriptionEcommerce,
+		DefaultCode:          strings.TrimSpace(product.PartNumber),
 		VgSKU:                strings.TrimSpace(product.SKU),
 		VgShortDescription:   odooShortDescription(product),
 	}
